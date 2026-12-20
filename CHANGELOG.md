@@ -36,6 +36,7 @@ Template for each release. Keep the headings in this order and leave out the emp
 - Go SDK: `Spaces.Update` renames a Space or changes its description, external id, extraction settings or `RequireIfMatchForAgents` (`PATCH /v2/spaces/{space_id}`), as the TypeScript and Python SDKs already do.
 - Go SDK: `SearchParams.Output` (`"memories"` returns the memory statements the hits stand for, in `SearchResult.Memories`) and `Weights` on `ContextParams` and `AnswerParams`, as the TypeScript and Python SDKs have them.
 - Go SDK: `Files.Versions(path, params)` lists a file's versions by path (`GET /v2/spaces/{space_id}/files/versions`), newest first, as the TypeScript SDK's `files.versions` does.
+- Go SDK: the short path `Client.Remember`, `RememberMessages`, `Recall` and `Forget` stores and recalls memory in one line each, with the defaults of `remember`, `recall` and `forget` in the TypeScript and Python SDKs (their options to wait for search and for memories are not ported yet).
 - `@mirabase/migrate`: a `claude-code` source. `npx @mirabase/migrate claude-code ./my-project ~/.claude/projects/<project>/memory`
   imports a project's `CLAUDE.md` (or `AGENTS.md`), `CLAUDE.local.md` and `.claude/rules/`, and its auto-memory folder,
   as files under `/imports/claude-code/<project>/`. Only those paths are opened: `settings.json`, credentials and
@@ -47,6 +48,7 @@ Template for each release. Keep the headings in this order and leave out the emp
 
 ### Changed
 
+- Go SDK: `Search`, `Context`, `Answer` and `AnswerStream` send an empty, non-nil `Spaces` as `space_ids: []`, as the TypeScript and Python SDKs do, so the service answers 422. Before, an empty slice read the pinned Space or every Space; leave `Spaces` nil, or set `AllSpaces`, for those.
 - Migrate: folder imports (`markdown` and `generic`) now skip hidden dot-folders such as `.obsidian/` and `.trash/` and count them as left out (`hidden_folder`).
 - Python SDK: `Mirabase.space_id()` can be called without an argument, like `mb.spaceId()` in TypeScript, and
   `AsyncMirabase.space_id()` is now a coroutine: `await mb.space_id()`. Before, it returned the id without `await`.

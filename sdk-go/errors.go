@@ -45,6 +45,9 @@ const (
 	CodeCursorRepeated = "pagination_cursor_repeated"
 	// CodeStreamEnded: an answer stream ended before its final event.
 	CodeStreamEnded = "stream_ended"
+	// CodeEmptySpaces: a Recall named an empty Space list, which would otherwise read every Space. It also matches
+	// [ErrValidation], as the service's 422 for space_ids: [] does.
+	CodeEmptySpaces = "empty_spaces"
 )
 
 // Sentinels for [errors.Is]. An [*Error] matches the sentinel of its HTTP status class.
@@ -148,6 +151,10 @@ func (e *Error) Is(target error) bool {
 		return e.Status == 0 && !e.lostConnection()
 	case ErrServer:
 		return e.Status >= 500
+	case ErrValidation:
+		if e.Status == 0 {
+			return e.Code == CodeEmptySpaces
+		}
 	}
 	return statusSentinel(e.Status) == target && target != nil
 }

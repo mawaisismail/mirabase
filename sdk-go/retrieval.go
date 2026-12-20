@@ -9,7 +9,8 @@ import (
 // RetrievalParams are shared by Search, Context and Answer. The zero value reads the pinned Space, else every Space
 // the key can read.
 type RetrievalParams struct {
-	// Spaces reads these Spaces instead of the pinned one.
+	// Spaces reads these Spaces instead of the pinned one. An empty, non-nil list is sent as it is, and the service
+	// refuses it; leave it nil, or set AllSpaces, to read every Space.
 	Spaces []string
 	// AllSpaces reads every Space the key can read, even on a pinned client.
 	AllSpaces bool
@@ -34,7 +35,7 @@ type RetrievalParams struct {
 }
 
 type retrievalBody struct {
-	SpaceIDs      []string        `json:"space_ids,omitempty"`
+	SpaceIDs      *[]string       `json:"space_ids,omitempty"`
 	Filter        json.RawMessage `json:"filter,omitempty"`
 	Tier          string          `json:"tier,omitempty"`
 	Profile       string          `json:"profile,omitempty"`
@@ -47,7 +48,8 @@ type retrievalBody struct {
 }
 
 // retrieval turns the params into the body fields: the Spaces the call names win, then the pinned Space; neither
-// sends none, and the service reads every Space the key can read.
+// sends none, and the service reads every Space the key can read. An empty, non-nil Spaces is sent as space_ids: [],
+// as the TypeScript and Python SDKs send it, so the service refuses it rather than reading every Space.
 func (c *Client) retrieval(p *RetrievalParams) retrievalBody {
 	if p == nil {
 		p = &RetrievalParams{}
@@ -58,10 +60,11 @@ func (c *Client) retrieval(p *RetrievalParams) retrievalBody {
 	}
 	switch {
 	case p.AllSpaces:
-	case len(p.Spaces) > 0:
-		b.SpaceIDs = p.Spaces
+	case p.Spaces != nil:
+		spaces := p.Spaces
+		b.SpaceIDs = &spaces
 	case c.pinned != "":
-		b.SpaceIDs = []string{c.pinned}
+		b.SpaceIDs = &[]string{c.pinned}
 	}
 	return b
 }

@@ -12,6 +12,12 @@ All notable changes to the Mirabase Go SDK. The version follows the TypeScript a
   and `Weights` (`ContextWeights`) on `ContextParams` and `AnswerParams`, as the TypeScript and Python SDKs have them.
 - `Files.Versions` lists a file's versions by path (`GET /v2/spaces/{space_id}/files/versions`), newest first, as the
   TypeScript SDK's `files.versions` does.
+- The short path: `Client.Remember`, `RememberMessages`, `Recall` and `Forget` store and recall memory in one line
+  each, with the defaults of `remember`, `recall` and `forget` in the TypeScript and Python SDKs.
+  Their options to wait for search and for memories are not ported yet.
+- Changed: `Search`, `Context`, `Answer` and `AnswerStream` send an empty, non-nil `Spaces` as `space_ids: []`, as the
+  TypeScript and Python SDKs do, so the service answers 422. Before, an empty slice read the pinned Space or every
+  Space; leave `Spaces` nil, or set `AllSpaces`, for those.
 
 ## 0.11.8
 
