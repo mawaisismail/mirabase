@@ -146,6 +146,41 @@ func TestEntriesList(t *testing.T) {
 	}
 }
 
+func TestFileVersionsListsByPath(t *testing.T) {
+	f := newFakeServer(t).withDefaultSpace()
+	const versions = "/v2/spaces/spc_default/files/versions"
+	f.queue("GET", versions, jsonReply(200, `{"data":[{"id":"ver_2","entry_id":"ent_1","status":"published","updated_from":"ver_1","created_at":"2026-12-02T00:00:00Z"}],"next_cursor":"c2"}`))
+	f.queue("GET", versions, jsonReply(200, `{"data":[{"id":"ver_1","entry_id":"ent_1","status":"published","created_at":"2026-12-01T00:00:00Z"}]}`))
+	f.route("GET", "/v2/spaces/spc_user/files/versions", jsonReply(200, `{"data":[]}`))
+	c, _ := newTestClient(t, f)
+	ctx := context.Background()
+
+	got, err := c.Files.Versions("/notes/plan.md", &FileVersionsParams{ListParams: ListParams{Limit: 1}}).Collect(ctx)
+	if err != nil || len(got) != 2 || got[0].ID != "ver_2" || got[0].UpdatedFrom != "ver_1" || got[1].ID != "ver_1" {
+		t.Fatalf("%+v %v", got, err)
+	}
+	pages := f.to("GET", versions)
+	if len(pages) != 2 {
+		t.Fatalf("%d pages fetched", len(pages))
+	}
+	if q := pages[0].Query; q["path"][0] != "/notes/plan.md" || q["limit"][0] != "1" || len(q["cursor"]) != 0 {
+		t.Fatalf("first page %v", q)
+	}
+	if q := pages[1].Query; q["path"][0] != "/notes/plan.md" || q["cursor"][0] != "c2" {
+		t.Fatalf("second page %v", q)
+	}
+
+	if _, err := c.Files.Versions("/a.md", &FileVersionsParams{Space: "spc_user"}).Collect(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Space("spc_user").Files.Versions("/a.md", nil).Collect(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(f.to("GET", "/v2/spaces/spc_user/files/versions")); n != 2 {
+		t.Fatalf("named and pinned Space listed %d times", n)
+	}
+}
+
 func TestEntryVersionsRevertAndRestore(t *testing.T) {
 	f := newFakeServer(t)
 	entry := `{"id":"ent_1","space_id":"s","title":"t","latest_version_id":"ver_3","metadata":{},"file":null,"knowledge":{"state":"indexed"}}`

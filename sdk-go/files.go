@@ -188,6 +188,29 @@ func (s *FilesService) Stat(ctx context.Context, path string, params *FileReadPa
 	return &stat, nil
 }
 
+// FileVersionsParams adjust a listing of a file's versions.
+type FileVersionsParams struct {
+	ListParams
+	Space string
+}
+
+// Versions lists the versions of the file at path, newest first: Entries.ListVersions by path instead of Entry id.
+// Main only; a branch has no versions. params may be nil.
+func (s *FilesService) Versions(path string, params *FileVersionsParams, opts ...RequestOption) *Pager[EntryVersion] {
+	p := FileVersionsParams{}
+	if params != nil {
+		p = *params
+	}
+	query := map[string]string{"path": path, "limit": itoa(p.Limit)}
+	return newPager(func(ctx context.Context, cursor string) (*Page[EntryVersion], error) {
+		spaceID, err := s.c.spaceID(ctx, p.Space)
+		if err != nil {
+			return nil, err
+		}
+		return getPage[EntryVersion](ctx, s.c.t, opFilesVersions, map[string]string{"space_id": spaceID}, query, cursor, opts)
+	})
+}
+
 // FileDeleteParams adjust a delete.
 type FileDeleteParams struct {
 	Space string
