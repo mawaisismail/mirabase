@@ -120,7 +120,7 @@ PINNED: dict[str, tuple[str, Call, Call, Call | None]] = {
         lambda mb: mb.knowledge.entity("ent_1", space="spc_y"),
         lambda mb: mb.knowledge.entity("ent_1", spaces="all"),
     ),
-    # A project memory with no `space_id` goes to the client's Space; a memory of another scope has none.
+    # A project or agent memory with no `space_id` goes to the client's Space; an account memory has none.
     "Memories_create": (
         "body.space_id",
         lambda mb: mb.memories.create({"scope": "project", "kind": "note", "text": "t"}),
@@ -251,6 +251,24 @@ class SpacePin(unittest.TestCase):
         asyncio.run(run())
         self.assertEqual(self.sent("Entries_list"), ["spc_x"])
         self.assertEqual(self.sent("Memories_list"), ["spc_x"])
+
+    def test_an_agent_memory_goes_to_the_pinned_space(self) -> None:
+        self.client().space("spc_x").memories.create({"scope": "agent", "kind": "note", "text": "t"})
+        self.client(space="spc_x").memories.create({"scope": "agent", "kind": "note", "text": "t"})
+        self.assertEqual(self.sent("Memories_create"), ["spc_x", "spc_x"])
+
+    def test_an_agent_memory_from_a_client_that_is_not_pinned_goes_to_the_default_space(self) -> None:
+        self.client().memories.create({"scope": "agent", "kind": "note", "text": "t"})
+        self.assertEqual(self.sent("Memories_create"), ["spc_default"])
+
+    def test_an_agent_memory_that_names_a_space_keeps_it(self) -> None:
+        self.client().space("spc_x").memories.create({"scope": "agent", "kind": "note", "text": "t", "space_id": "spc_y"})
+        self.assertEqual(self.sent("Memories_create"), ["spc_y"])
+
+    def test_an_account_memory_carries_no_space(self) -> None:
+        self.client().space("spc_x").memories.create({"scope": "account", "kind": "note", "text": "t"})
+        self.client().memories.create({"scope": "account", "kind": "note", "text": "t"})
+        self.assertEqual(self.sent("Memories_create"), [None, None])
 
 
 def _resources(owner: Any, prefix: str, seen: set[int]) -> Any:

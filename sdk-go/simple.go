@@ -27,8 +27,8 @@ type RememberParams struct {
 	Kind string
 	// Scope is project (the default), agent or account.
 	Scope string
-	// Space is where a project memory goes; it defaults to the pinned Space, then the default Space. An agent memory
-	// gets no default, so name its Space here. An account memory is in no Space.
+	// Space is where a project or agent memory goes; it defaults to the pinned Space, then the default Space. An
+	// account memory is in no Space.
 	Space string
 	// Pinned keeps the memory in every context pack.
 	Pinned bool

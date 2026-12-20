@@ -19,6 +19,8 @@ All notable changes to the Mirabase Go SDK. The version follows the TypeScript a
 - Changed: `Search`, `Context`, `Answer` and `AnswerStream` send an empty, non-nil `Spaces` as `space_ids: []`, as the
   TypeScript and Python SDKs do, so the service answers 422. Before, an empty slice read the pinned Space or every
   Space; leave `Spaces` nil, or set `AllSpaces`, for those.
+- `Memories.Create` puts an `agent` memory created without `SpaceID` in the client's pinned or default Space, as it
+  does a `project` memory; before, it was sent with no Space. An `account` memory still carries none.
 
 ## 0.11.8
 

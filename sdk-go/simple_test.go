@@ -109,6 +109,20 @@ func TestRememberOnAPinnedClientUsesThePin(t *testing.T) {
 	}
 }
 
+func TestRememberAnAgentMemoryOnAPinnedClientUsesThePin(t *testing.T) {
+	f, c := newShortServer(t)
+	if _, err := c.Space("spc_pin").Remember(context.Background(), "Prefers short answers.", &RememberParams{Scope: "agent"}); err != nil {
+		t.Fatal(err)
+	}
+	body := bodyAt(t, f, "POST", shortMemories, 0)
+	if body["scope"] != "agent" || body["space_id"] != "spc_pin" {
+		t.Fatalf("scope = %v, space_id = %v, want an agent memory in the pinned spc_pin", body["scope"], body["space_id"])
+	}
+	if n := len(f.to("GET", "/v2/spaces/default")); n != 0 {
+		t.Fatalf("a pinned client looked up the default Space %d times", n)
+	}
+}
+
 func TestRememberMessagesIsAConversationBatchWithCredentialsRedacted(t *testing.T) {
 	f, c := newShortServer(t)
 	got, err := c.RememberMessages(context.Background(), []ConversationMessage{

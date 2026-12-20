@@ -120,7 +120,8 @@ _, err = mb.Forget(ctx, m.ID)
 
 `Recall` writes every `<` of the stored content (and its fullwidth and small lookalikes) as `&lt;`, so nothing a
 document says can close the `<mirabase_context>` block. On a pinned client (`mb.Space(id)`, `WithSpace`),
-`Remember` (project scope), `RememberMessages` and `Recall` use the pinned Space; `Forget` takes no Space.
+`Remember` (project and agent memories), `RememberMessages` and `Recall` use the pinned Space, then the default one;
+`Forget` takes no Space.
 
 ## Client options
 

@@ -305,9 +305,9 @@ export class MemoriesResource {
     );
   }
 
-  /** `project` scope uses the default Space unless `space_id` is set. */
+  /** `project` and `agent` scopes use the default Space unless `space_id` is set. */
   async create(body: CreateMemoryRequest, options?: RequestOptions): Promise<Memory> {
-    const needsSpace = body.scope === "project" && body.space_id === undefined;
+    const needsSpace = (body.scope === "project" || body.scope === "agent") && body.space_id === undefined;
     const resolved = needsSpace ? { ...body, space_id: await this.context.spaceId(undefined) } : body;
     return this.context.ops.memoriesCreate({ body: resolved }, options);
   }

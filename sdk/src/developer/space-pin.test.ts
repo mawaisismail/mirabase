@@ -125,7 +125,7 @@ const PINNED: Record<string, { field: string; call: Call; named: Call; all?: Cal
     named: (mb) => mb.knowledge.entity("ent_1", { space: "spc_y" }),
     all: (mb) => mb.knowledge.entity("ent_1", { spaces: "all" }),
   },
-  // A project memory with no `space_id` goes to the client's Space; a memory of another scope has none.
+  // A project or agent memory with no `space_id` goes to the client's Space; an account memory has none.
   Memories_create: {
     field: "body.space_id",
     call: (mb) => mb.memories.create({ scope: "project", kind: "note", text: "t" }),
@@ -307,5 +307,32 @@ describe("base URL", () => {
       await new Mirabase({ apiKey: "mb_live_test", fetch }).whoami();
     }
     expect(seen).toEqual([`${DEFAULT_BASE_URL}/v2/whoami`, `${DEFAULT_BASE_URL}/v2/whoami`, `${DEFAULT_BASE_URL}/v2/whoami`]);
+  });
+});
+
+describe("memories.create picks a Space by scope", () => {
+  const create = (mb: Mirabase, body: Record<string, unknown>) =>
+    mb.memories.create({ kind: "note", text: "t", ...body } as Parameters<Mirabase["memories"]["create"]>[0]);
+
+  test("an agent memory goes to the pinned Space", async () => {
+    await create(client().space("spc_x"), { scope: "agent" });
+    await create(client({ space: "spc_x" }), { scope: "agent" });
+    expect(sent("Memories_create")).toEqual(["spc_x", "spc_x"]);
+  });
+
+  test("an agent memory from a client that is not pinned goes to the default Space", async () => {
+    await create(client(), { scope: "agent" });
+    expect(sent("Memories_create")).toEqual(["spc_default"]);
+  });
+
+  test("an agent memory that names a Space keeps it", async () => {
+    await create(client().space("spc_x"), { scope: "agent", space_id: "spc_y" });
+    expect(sent("Memories_create")).toEqual(["spc_y"]);
+  });
+
+  test("an account memory carries no Space", async () => {
+    await create(client().space("spc_x"), { scope: "account" });
+    await create(client(), { scope: "account" });
+    expect(sent("Memories_create")).toEqual([undefined, undefined]);
   });
 });

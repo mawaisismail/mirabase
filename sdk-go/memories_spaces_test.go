@@ -298,3 +298,41 @@ func TestSpacesUpdateReadsExtractionAndRequireIfMatch(t *testing.T) {
 		t.Fatalf("space %+v, want RequireIfMatchForAgents true", space)
 	}
 }
+
+// An agent memory picks its Space the same way as a project memory.
+func TestMemoriesCreateAgentUsesPinnedSpace(t *testing.T) {
+	f := newFakeServer(t)
+	f.route("POST", "/v2/memories", jsonReply(201, memoryJSON))
+	c, _ := newTestClient(t, f, WithSpace("spc_pin"))
+	if _, err := c.Memories.Create(context.Background(), CreateMemoryParams{Scope: "agent", Kind: "preference", Text: "Prefers tea"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := createdBody(t, f)["space_id"]; got != "spc_pin" {
+		t.Fatalf("space_id = %v, want the pinned spc_pin", got)
+	}
+}
+
+func TestMemoriesCreateAgentUnpinnedUsesDefaultSpace(t *testing.T) {
+	f := newFakeServer(t)
+	f.route("GET", "/v2/spaces/default", jsonReply(200, `{"id":"spc_def","name":"Default","is_default":true,"access_role":"owner"}`))
+	f.route("POST", "/v2/memories", jsonReply(201, memoryJSON))
+	c, _ := newTestClient(t, f)
+	if _, err := c.Memories.Create(context.Background(), CreateMemoryParams{Scope: "agent", Kind: "fact", Text: "x"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := createdBody(t, f)["space_id"]; got != "spc_def" {
+		t.Fatalf("space_id = %v, want the default spc_def", got)
+	}
+}
+
+func TestMemoriesCreateAgentExplicitSpaceWinsOverPinned(t *testing.T) {
+	f := newFakeServer(t)
+	f.route("POST", "/v2/memories", jsonReply(201, memoryJSON))
+	c, _ := newTestClient(t, f, WithSpace("spc_pin"))
+	if _, err := c.Memories.Create(context.Background(), CreateMemoryParams{Scope: "agent", SpaceID: "spc_other", Kind: "decision", Text: "Ship on Friday"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := createdBody(t, f)["space_id"]; got != "spc_other" {
+		t.Fatalf("space_id = %v, want the explicit spc_other", got)
+	}
+}

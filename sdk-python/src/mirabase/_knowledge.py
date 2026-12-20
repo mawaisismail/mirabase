@@ -507,7 +507,7 @@ class Memories(Resource):
             mb.memories.create({"scope": "project", "kind": "preference", "text": "Use pnpm, not npm."})
             mb.memories.create(scope="project", kind="preference", text="Use pnpm, not npm.")
 
-        ``project`` scope uses the default Space unless ``space_id`` is set."""
+        ``project`` and ``agent`` scopes use the default Space unless ``space_id`` is set."""
         if isinstance(applies_when, str):
             raise TypeError("memories.create() applies_when= takes a list of strings, not a string")
         fields: dict[str, Any] = {
@@ -526,7 +526,7 @@ class Memories(Resource):
             body = cast(types.CreateMemoryRequest, named)
         elif named:
             raise TypeError("memories.create() takes a request dict or keywords, not both")
-        if body["scope"] == "project" and "space_id" not in body:
+        if body["scope"] in ("project", "agent") and "space_id" not in body:
             body = {**body, "space_id": self._space(None)}
         return self._ops.memories_create(body=body, options=options)
 

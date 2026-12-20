@@ -45,7 +45,7 @@ func (s *MemoriesService) List(params *MemoryListParams, opts ...RequestOption) 
 
 // CreateMemoryParams describe a memory to add.
 type CreateMemoryParams struct {
-	// Scope is project, agent or account. A project memory goes in the client's Space unless SpaceID is set.
+	// Scope is project, agent or account. A project or agent memory goes in the client's Space unless SpaceID is set.
 	Scope   string `json:"scope"`
 	SpaceID string `json:"space_id,omitempty"`
 	// Kind is free text, such as preference, decision or fact.
@@ -56,7 +56,7 @@ type CreateMemoryParams struct {
 
 // Create adds a memory directly, without a conversation to distill it from.
 func (s *MemoriesService) Create(ctx context.Context, params CreateMemoryParams, opts ...RequestOption) (*Memory, error) {
-	if params.Scope == "project" && params.SpaceID == "" {
+	if (params.Scope == "project" || params.Scope == "agent") && params.SpaceID == "" {
 		id, err := s.c.spaceID(ctx, "")
 		if err != nil {
 			return nil, err
