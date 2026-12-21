@@ -38,6 +38,7 @@ export {
   type BranchOption,
   type FileWriteOptions,
   FilesResource,
+  type TextWindowOptions,
 } from "./files.js";
 export * from "./generated/operations.js";
 export type { components, operations, paths } from "./generated/schema.js";
@@ -104,6 +105,7 @@ export {
   type ConversationAddOptions,
   ConversationsResource,
   EntriesResource,
+  type EntryContentOptions,
   type EntryRef,
   JobsResource,
   type JobWaitOptions,

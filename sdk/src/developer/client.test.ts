@@ -621,6 +621,22 @@ describe("not live yet", () => {
     expect(server.to("GET", "/v2/entries/ent_1/content-url")[0]?.query.get("version")).toBe("ver_1");
   });
 
+  test("entries.content asks for a window of the text only when offset or maxChars is given", async () => {
+    const window = { offset: 0, returned_chars: 4, total_chars: 9, truncated: true, next_offset: 4 };
+    server.route("GET", "/v2/entries/ent_1/content", {
+      json: { entry_id: "ent_1", version_id: "ver_1", view: "text", text: "Once", content_window: window },
+    });
+    const mb = client();
+    const content = await mb.entries.content("ent_1", { view: "text", offset: 0, maxChars: 4 });
+    expect(content.content_window).toEqual(window);
+    await mb.entries.content("ent_1", { view: "text", maxChars: 100000 });
+    await mb.entries.content("ent_1", { view: "text" });
+    const [windowed, maxOnly, plain] = server.to("GET", "/v2/entries/ent_1/content");
+    expect([windowed?.query.get("offset"), windowed?.query.get("max_chars")]).toEqual(["0", "4"]);
+    expect([maxOnly?.query.has("offset"), maxOnly?.query.get("max_chars")]).toEqual([false, "100000"]);
+    expect([plain?.query.has("offset"), plain?.query.has("max_chars")]).toEqual([false, false]);
+  });
+
   test("webhooks: create, list, read, update, rotate, deliveries and delete reach their routes", async () => {
     const hook = { id: "whk_1", url: "https://hooks.example.com/in" };
     server

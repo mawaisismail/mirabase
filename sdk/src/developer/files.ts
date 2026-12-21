@@ -89,6 +89,17 @@ export interface FileReadOptions extends SpaceOption, BranchOption {
   readonly asOf?: string | Date;
 }
 
+/**
+ * A window of a long extracted text, for `view: "text"` only (other views answer 422). A window that does not reach
+ * the end has `content_window.truncated` and a `content_window.next_offset` to pass as the next `offset`.
+ */
+export interface TextWindowOptions {
+  /** Where the window starts: 0, a `content_window.next_offset`, or a heading's offset. */
+  readonly offset?: number;
+  /** How many characters the window holds at most: 1 to 100,000, and 16,000 when only `offset` is given. */
+  readonly maxChars?: number;
+}
+
 export interface FileStat {
   readonly etag: string;
   readonly entryId: string;
@@ -217,19 +228,28 @@ export class FilesResource {
   /** On a branch, only text files have this view for a path the branch changed: branches are not parsed. */
   async read(
     path: string,
-    options: FileReadOptions & { readonly view: "text"; readonly branch: string },
+    options: FileReadOptions & TextWindowOptions & { readonly view: "text"; readonly branch: string },
   ): Promise<EntryContent | BranchFileText>;
-  /** Extracted content: text, the first table, or recognized text. */
+  /** Extracted text, or a window of it with `offset` and `maxChars`. */
+  async read(
+    path: string,
+    options: FileReadOptions & TextWindowOptions & { readonly view: "text" },
+  ): Promise<EntryContent>;
+  /** Extracted content: the text, the first table, or recognized text, also for a view held in a variable. */
   async read(
     path: string,
     options: FileReadOptions & { readonly view: "text" | "table" | "recognized" },
   ): Promise<EntryContent>;
   async read(
     path: string,
-    options?: FileReadOptions & { readonly view?: "raw" | "meta" | "text" | "table" | "recognized" },
+    options?: FileReadOptions & TextWindowOptions & { readonly view?: "raw" | "meta" | "text" | "table" | "recognized" },
   ): Promise<FileContent | Entry | EntryContent | BranchFileMeta | BranchFileText> {
-    const { view, version, branch, snapshot, asOf, ...rest } = options ?? {};
-    const response = await this.fetch(path, rest, defined({ view, version, branch, snapshot, as_of: instantOf(asOf) }));
+    const { view, version, branch, snapshot, asOf, offset, maxChars, ...rest } = options ?? {};
+    const response = await this.fetch(
+      path,
+      rest,
+      defined({ view, version, branch, snapshot, as_of: instantOf(asOf), offset, max_chars: maxChars }),
+    );
     if (view === undefined || view === "raw") return new FileContent(await response.bytes(), statOf(response.headers));
     return JSON.parse(new TextDecoder().decode(await response.bytes())) as
       | Entry

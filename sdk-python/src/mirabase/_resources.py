@@ -181,12 +181,24 @@ class Entries(_ByEntry):
         view: types.ContentView,
         version: str | None = None,
         as_of: str | datetime | None = None,
+        offset: int | None = None,
+        max_chars: int | None = None,
         options: RequestOptions | None = None,
     ) -> types.EntryContent:
         """The same extracted views as ``mb.files.view``, by id. ``as_of`` (an RFC 3339 time, however old) reads
-        the version the Entry had at that moment; not with ``version``."""
+        the version the Entry had at that moment; not with ``version``.
+
+        With ``view="text"``, ``offset`` and ``max_chars`` read a window of a long text (other views answer 422).
+        A window that does not reach the end has ``content_window.truncated`` and a ``content_window.next_offset``.
+        ``max_chars`` is 1 to 100,000, and 16,000 when only ``offset`` is given."""
         response = self._ops.entries_content(
-            entry_id=self._entry_id(entry, options), view=view, version=version, as_of=as_of, options=options
+            entry_id=self._entry_id(entry, options),
+            view=view,
+            version=version,
+            as_of=as_of,
+            offset=offset,
+            max_chars=max_chars,
+            options=options,
         )
         return json.loads(response.read())
 

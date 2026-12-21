@@ -294,6 +294,8 @@ class Files(Resource):
         branch: str | None = None,
         snapshot: str | None = None,
         as_of: str | datetime | None = None,
+        offset: int | None = None,
+        max_chars: int | None = None,
         space: str | None = None,
         space_id: str | None = None,
         options: RequestOptions | None = None,
@@ -302,6 +304,10 @@ class Files(Resource):
 
         On a path a branch changed, ``meta`` and ``text`` give ``BranchFileMeta`` and ``BranchFileText``.
         With ``snapshot`` every view but ``meta`` reads the pinned version.
+
+        With ``view="text"``, ``offset`` and ``max_chars`` read a window of a long text (other views answer 422).
+        A window that does not reach the end has ``content_window.truncated`` and a ``content_window.next_offset``
+        to pass as the next ``offset``. ``max_chars`` is 1 to 100,000, and 16,000 when only ``offset`` is given.
         """
         space = one_space(space, space_id)
         response = self._ops.files_read(
@@ -311,6 +317,8 @@ class Files(Resource):
             snapshot=snapshot, as_of=as_of,
             view=view,
             version=version,
+            offset=offset,
+            max_chars=max_chars,
             options=options,
         )
         return json.loads(response.read())

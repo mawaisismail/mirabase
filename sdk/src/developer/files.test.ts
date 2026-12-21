@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { apiError, FakeDeveloperServer, sha256Base64 } from "../../test-support/fake-developer-server.js";
-import { MAX_PUT_BYTES, Mirabase, MirabaseError } from "./index.js";
+import { type ContentView, MAX_PUT_BYTES, Mirabase, MirabaseError } from "./index.js";
 
 const FILES = "/v2/spaces/spc_default/files";
 const UPLOADS = "/v2/spaces/spc_default/uploads";
@@ -66,6 +66,45 @@ describe("files", () => {
     const bytes = await mb.files.readRange("/big.bin", { start: 100, end: 110 });
     expect(new TextDecoder().decode(bytes)).toBe("0123456789");
     expect(server.to("GET", FILES)[0]?.headers["range"]).toBe("bytes=100-109");
+  });
+
+  test("read asks for a window of the text only when offset or maxChars is given", async () => {
+    const window = { offset: 16000, returned_chars: 10, total_chars: 40000, truncated: true, next_offset: 16010 };
+    server.route("GET", FILES, {
+      json: { entry_id: "ent_1", version_id: "ver_1", view: "text", text: "0123456789", content_window: window },
+    });
+    const content = await mb.files.read("/talk.md", { view: "text", offset: 16000, maxChars: 10 });
+    expect(content.content_window).toEqual(window);
+    await mb.files.read("/talk.md", { view: "text", branch: "draft", offset: 5 });
+    await mb.files.read("/talk.md", { view: "text" });
+    const [windowed, onBranch, plain] = server.to("GET", FILES);
+    expect(windowed?.query.get("offset")).toBe("16000");
+    expect(windowed?.query.get("max_chars")).toBe("10");
+    expect(onBranch?.query.get("branch")).toBe("draft");
+    expect(onBranch?.query.get("offset")).toBe("5");
+    expect(onBranch?.query.has("max_chars")).toBe(false);
+    expect(plain?.query.has("offset")).toBe(false);
+    expect(plain?.query.has("max_chars")).toBe(false);
+  });
+
+  test("offset and maxChars are typed on the text view only", () => {
+    // Never called: `pnpm --filter @mirabase/sdk typecheck` fails if a window is accepted on another view.
+    const otherViews = () => {
+      // @ts-expect-error the table view answers 422 to a window
+      void mb.files.read("/t.csv", { view: "table", offset: 0 });
+      // @ts-expect-error the recognized view answers 422 to a window
+      void mb.entries.content("ent_1", { view: "recognized", maxChars: 10 });
+    };
+    expect(typeof otherViews).toBe("function");
+  });
+
+  test("a view held in a variable still typechecks, as it did before the window options", () => {
+    // Never called: `pnpm --filter @mirabase/sdk typecheck` fails if a `ContentView` variable stops matching.
+    const anyView = (view: ContentView) => {
+      void mb.files.read("/notes/a.md", { view });
+      void mb.entries.content("ent_1", { view });
+    };
+    expect(typeof anyView).toBe("function");
   });
 
   test("versions and revert work by path", async () => {

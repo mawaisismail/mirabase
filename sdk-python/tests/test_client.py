@@ -659,6 +659,32 @@ class Files(Base):
         self.assertEqual(self.client().files.read_range("/big.bin", 100, 110), b"0123456789")
         self.assertEqual(self.server.to("GET", FILES)[0].headers["Range"], "bytes=100-109")
 
+    def test_view_and_content_ask_for_a_text_window_only_when_given(self) -> None:
+        self.server.with_default_space()
+        window = {"offset": 16000, "returned_chars": 4, "total_chars": 40000, "truncated": True, "next_offset": 16004}
+        body = {"entry_id": "ent_1", "version_id": "ver_1", "view": "text", "text": "Once", "content_window": window}
+        self.server.route("GET", FILES, {"json": body})
+        self.server.route("GET", "/v2/entries/ent_1/content", {"json": body})
+        mb = self.client()
+        self.assertEqual(mb.files.view("/talk.md", "text", offset=16000, max_chars=4)["content_window"], window)
+        mb.files.view("/talk.md", "text", branch="draft", offset=5)
+        mb.files.view("/talk.md", "text")
+        self.assertEqual(mb.entries.content("ent_1", view="text", offset=16000, max_chars=4)["content_window"], window)
+        mb.entries.content("ent_1", view="text", max_chars=100000)
+        mb.entries.content("ent_1", view="text")
+        windowed, on_branch, plain = self.server.to("GET", FILES)
+        self.assertEqual((windowed.query["offset"], windowed.query["max_chars"]), ("16000", "4"))
+        self.assertEqual((on_branch.query["branch"], on_branch.query["offset"]), ("draft", "5"))
+        self.assertNotIn("max_chars", on_branch.query)
+        self.assertNotIn("offset", plain.query)
+        self.assertNotIn("max_chars", plain.query)
+        windowed_by_id, max_only, by_id = self.server.to("GET", "/v2/entries/ent_1/content")
+        self.assertEqual((windowed_by_id.query["offset"], windowed_by_id.query["max_chars"]), ("16000", "4"))
+        self.assertEqual(max_only.query["max_chars"], "100000")
+        self.assertNotIn("offset", max_only.query)
+        self.assertNotIn("offset", by_id.query)
+        self.assertNotIn("max_chars", by_id.query)
+
     def test_versions_and_revert_by_path(self) -> None:
         self.server.with_default_space()
         self.server.queue("GET", FILES + "/versions", {"json": {"data": [{"id": "ver_2"}], "next_cursor": "c2"}})
