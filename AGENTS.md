@@ -219,7 +219,13 @@ The request path, step by step with file names, is in
 
 For pull request reviews, follow the [repository review rules](docs/review-bot.md#review-rules).
 
-These rules are enforced by tests or checks; the check is named so you can run it.
+Before merging, a reviewer checks that a pull request meets the bar in
+[CONTRIBUTING.md](CONTRIBUTING.md#what-we-check-before-merging): one change per pull request; a bug fix or behaviour
+change comes with a test that fails without it; where the TypeScript, Python and Go SDKs share a function, all three
+behave the same; `CHANGELOG.md`, the docs, README files and help text are literally true. Confirmed bugs, regressions
+and security issues are fixed before merge; nits and pre-existing issues can be follow-ups.
+
+The rules below are enforced by tests or checks; the check is named so you can run it.
 
 **Layers and boundaries.** Every engine directory belongs to one layer in `architecture.modules.json`
 (`featureReport.layers`): kernel < platform < providers < engine < domain < pipelines < delivery < composition. A new

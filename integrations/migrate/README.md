@@ -177,7 +177,7 @@ With `--json` the plan or the report is printed as JSON, and an error as `{"erro
 mirabase-migrate [<source>] <path>... [--apply | --dry-run] [--yes]
     [--space <id> | --space-per-user] [--space-prefix <p>] [--owner <id>] [--name <id>]
     [--state <file>] [--api-url <url>] [--no-redact-secrets] [--no-provenance] [--no-verify]
-    [--include-history] [--facts] [--bank <id>] [--owner-from-tag <prefix>] [--show <n>] [--json] [--version]
+    [--include-history] [--facts] [--bank <id>] [--owner-from-tag <prefix>] [--show <n>] [--json] [-v | --version]
 mirabase-migrate pull mem0 --out <file.jsonl> [--source-url <url>]
 mirabase-migrate undo --state <file> [--apply]
 ```

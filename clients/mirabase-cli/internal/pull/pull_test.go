@@ -14,6 +14,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/mirabase/mirabase/clients/mirabase-cli/internal/api"
 	"github.com/mirabase/mirabase/clients/mirabase-cli/test/fakeserver"
@@ -27,7 +28,9 @@ type rig struct {
 	// reads counts GET /files requests by path; refuse makes one path answer 404.
 	reads  map[string]int
 	refuse string
-	logs   []string
+	// retryAfter, when set, makes the refused path answer 503 with this Retry-After instead of 404.
+	retryAfter string
+	logs       []string
 	// onRead is called with the number of GET /files requests so far, before each is answered.
 	onRead func(n int)
 }
@@ -42,6 +45,7 @@ func setup(t *testing.T) *rig {
 			r.mu.Lock()
 			r.reads[p]++
 			refused := p == r.refuse
+			retryAfter := r.retryAfter
 			total, hook := 0, r.onRead
 			for _, c := range r.reads {
 				total += c
@@ -49,6 +53,13 @@ func setup(t *testing.T) *rig {
 			r.mu.Unlock()
 			if hook != nil {
 				hook(total)
+			}
+			if refused && retryAfter != "" {
+				w.Header().Set("Content-Type", "application/json")
+				w.Header().Set("Retry-After", retryAfter)
+				w.WriteHeader(503)
+				w.Write([]byte(`{"error":{"code":"unavailable","status":503,"message":"try later","request_id":"req_t"}}`))
+				return
 			}
 			if refused {
 				w.Header().Set("Content-Type", "application/json")
@@ -221,6 +232,34 @@ func TestPullReportsFailedFiles(t *testing.T) {
 	r.refuse = ""
 	if res = r.pull(t, Options{Dir: dir}); res.Downloaded != 1 || res.Unchanged != 1 || res.Failed != 0 {
 		t.Fatalf("retry: %+v", res)
+	}
+}
+
+// A Retry-After above api.MaxRetryAfter (a year-9999 date, a huge number) is not slept through: the file is reported
+// as failed with the server's error straight away.
+func TestPullDoesNotWaitOutAnOverlongRetryAfter(t *testing.T) {
+	for _, raw := range []string{"Fri, 31 Dec 9999 23:59:59 GMT", "99999999999999999999"} {
+		r := setup(t)
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		r.ctx = ctx
+		r.put(t, "/ok.md", "ok", "text/markdown")
+		r.put(t, "/busy.md", "busy", "text/markdown")
+		r.refuse, r.retryAfter = "/busy.md", raw
+		start := time.Now()
+		res := r.pull(t, Options{Dir: t.TempDir()})
+		cancel()
+		if took := time.Since(start); took > 5*time.Second {
+			t.Fatalf("Retry-After %q: pull took %v", raw, took)
+		}
+		if res.Downloaded != 1 || res.Failed != 1 {
+			t.Fatalf("Retry-After %q: %+v", raw, res)
+		}
+		if r.reads["/busy.md"] != 1 {
+			t.Fatalf("Retry-After %q: /busy.md read %d times, want 1", raw, r.reads["/busy.md"])
+		}
+		if len(r.logs) != 1 || !strings.Contains(r.logs[0], "try later") {
+			t.Fatalf("Retry-After %q: logs %v, want the server's error", raw, r.logs)
+		}
 	}
 }
 

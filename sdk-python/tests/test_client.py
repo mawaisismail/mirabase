@@ -129,6 +129,23 @@ class DefaultSpace(Base):
         self.assertEqual([request.query.get("session_id") for request in self.server.to("PUT", FILES)], ["sess-1", None])
         self.assertEqual(self.server.to("PATCH", FILES)[0].query["session_id"], "sess-2")
 
+    def test_write_and_edit_carry_the_message_and_base_version(self) -> None:
+        self.server.with_default_space().route("PUT", FILES, {"status": 201, "json": WROTE}).route("PATCH", FILES, {"json": WROTE})
+        mb = self.client()
+        mb.files.write("/a.md", "a", message="why", base_version_id="ver_0")
+        mb.files.write("/a.md", "a", message="")
+        mb.files.write("/a.md", "a")
+        mb.files.edit("/a.md", {"old_text": "a", "new_text": "b"}, message="fix")
+        mb.files.edit("/a.md", {"old_text": "b", "new_text": "c"})
+        puts = self.server.to("PUT", FILES)
+        self.assertEqual(
+            [(request.query.get("message"), request.query.get("base_version_id")) for request in puts],
+            [("why", "ver_0"), ("", None), (None, None)],
+        )
+        patches = self.server.to("PATCH", FILES)
+        self.assertEqual([request.query.get("message") for request in patches], ["fix", None])
+        self.assertNotIn("base_version_id", patches[0].query)
+
     def test_write_carries_occurred_at_metadata_and_memory_exclude(self) -> None:
         self.server.with_default_space().route("PUT", FILES, {"status": 201, "json": WROTE})
         mb = self.client()
@@ -794,6 +811,16 @@ class LargeFiles(Base):
         self.assertEqual(self.server.to("PUT", "/store/1"), [])
         self.assertEqual(self.server.to("POST", "/v2/uploads/upl_1/complete"), [])
         self.assertEqual(len(self.server.to("POST", "/v2/uploads/upl_1/abort")), 1)
+
+    def test_a_large_write_refuses_message_or_base_version_before_anything_is_sent(self) -> None:
+        self.stub_upload()
+        mb = self.client()
+        with self.assertRaises(MirabaseConfigError):
+            mb.files.write("/big", self.content, content_type="application/zip", message="why")
+        with self.assertRaises(MirabaseConfigError):
+            mb.files.write("/big", self.content, content_type="application/zip", base_version_id="ver_0")
+        self.assertEqual(self.server.to("POST", UPLOADS), [])
+        self.assertEqual(self.server.to("PUT", FILES), [])
 
     def test_a_large_write_carries_its_session_id_on_the_completion(self) -> None:
         self.stub_upload()

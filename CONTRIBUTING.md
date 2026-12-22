@@ -55,7 +55,6 @@ If you are not sure, ask in the issue or in [Ideas](https://github.com/mirabase/
 ## Claiming an issue
 
 - **To claim**, comment on the issue, for example "I'd like to work on this". A maintainer assigns it to you and adds the `claimed` label. If someone is already assigned, ask them in the issue before starting.
-- **One at a time.** Claim one `good first issue` at a time, so others get a chance too.
 - **Show progress.** A comment, a pushed commit or a draft pull request counts. If there is no progress for **7 days**, a maintainer may unassign the issue and remove `claimed`, so someone else can take it. You can always claim it again later, and you are welcome to say "I can't finish this" at any time.
 - **Without a claim** you can still send a pull request; if two arrive for the same issue, the claimed one is reviewed first.
 
@@ -64,12 +63,22 @@ If you are not sure, ask in the issue or in [Ideas](https://github.com/mirabase/
 We welcome pull requests. To make sure your time is well spent:
 
 1. For anything larger than a small fix, open an issue first and wait for a maintainer to agree on the approach (the issue gets the `accepted` label).
-2. Keep one change per pull request, with tests. Public behaviour changes need docs and a `CHANGELOG.md` entry.
+2. Keep one change per pull request, with tests ([What we check before merging](#what-we-check-before-merging)). Public behaviour changes need docs and a `CHANGELOG.md` entry.
 3. Sign off every commit (see [Commits](#commits)).
 4. CI must be green. The pull request template lists what to check before you ask for review.
 5. Changes to the public API or the data model follow the `rfc` process in [GOVERNANCE.md](GOVERNANCE.md).
 
 By contributing, you agree that your contribution is licensed under the [Apache License 2.0](LICENSE).
+
+### What we check before merging
+
+We want your pull request merged. These are the points a review looks at, so you can check them before you ask:
+
+- **One change per pull request.** The title says what it does. An unrelated fix goes in its own pull request; open as many as you like.
+- **A test that fails without the change.** A bug fix or a behaviour change comes with a test that fails without the change and passes with it. Reviewers check this by reverting the change and running the test. If no test can show the change, say why in the pull request.
+- **The same behaviour in every SDK.** Where the TypeScript, Python and Go SDKs have the same function, it behaves the same in all three. If you change it in one, check the other two and bring any that differ in line in the same pull request. If you cannot, say so, and a maintainer can help with the other languages.
+- **Text that is literally true.** What the pull request adds to `CHANGELOG.md`, the docs, the README files and help text is true of the code as it is, and says no more than the change does. Breaking changes go under "Breaking changes".
+- **What blocks a merge.** Confirmed bugs, regressions and security issues are fixed before merging. Nits and pre-existing issues that a review finds can be follow-ups; they do not hold up your pull request.
 
 ### Who reviews
 

@@ -154,6 +154,31 @@ func literalIP(host string) net.IP {
 	return net.IPv4(byte(n>>24), byte(n>>16), byte(n>>8), byte(n))
 }
 
+// literalHostBase rewrites a numeric shorthand host (`127.1`, `0x7f.1`, `2130706433`) to the address it stands for.
+// The release binaries are built without cgo, and Go's own resolver does not read these forms, so the original name
+// fails with "no such host". Host names and ordinary IP literals are left as they are.
+func literalHostBase(base string) string {
+	u, err := url.Parse(base)
+	if err != nil {
+		return base
+	}
+	host := u.Hostname()
+	// Only IPv4 has shorthand. An IPv6 literal stays as written: with a zone, net.ParseIP does not read it.
+	if strings.Contains(host, ":") || net.ParseIP(host) != nil {
+		return base
+	}
+	ip := literalIP(strings.ToLower(strings.TrimSuffix(host, ".")))
+	if ip == nil {
+		return base
+	}
+	if port := u.Port(); port != "" {
+		u.Host = net.JoinHostPort(ip.String(), port)
+	} else {
+		u.Host = ip.String()
+	}
+	return u.String()
+}
+
 // privateHost reports whether plain http to host stays on this machine or a private network.
 func privateHost(host string) bool {
 	if ip := literalIP(host); ip != nil {
@@ -178,7 +203,7 @@ func New(base, key string) *Client {
 	// A long poll lasts at most 30 seconds. A hung server must be disconnected and retried, or the upload queue stalls
 	// forever.
 	tr.ResponseHeaderTimeout = 60 * time.Second
-	base = strings.TrimRight(base, "/")
+	base = literalHostBase(strings.TrimRight(base, "/"))
 	return &Client{
 		BaseURL:         base,
 		implicitDefault: base == DefaultBaseURL && strings.TrimSpace(os.Getenv("MIRABASE_API_URL")) == "",
@@ -255,6 +280,20 @@ func RetryAfterOf(err error) time.Duration {
 		return e.RetryAfter
 	}
 	return 0
+}
+
+// MaxRetryAfter is the longest Retry-After the CLI waits out, the SDKs' default. A server that asks for longer gets its
+// error returned instead of a sleep that could last until the command is cancelled.
+const MaxRetryAfter = 60 * time.Second
+
+// RetryWait is how long to wait before trying err again: the server's Retry-After when it is longer than backoff, else
+// backoff. ok is false when the server asked for more than MaxRetryAfter; the caller then returns err.
+func RetryWait(err error, backoff time.Duration) (wait time.Duration, ok bool) {
+	ra := RetryAfterOf(err)
+	if ra > MaxRetryAfter {
+		return 0, false
+	}
+	return max(ra, backoff), true
 }
 
 type reqOpts struct {
@@ -407,10 +446,14 @@ func (c *Client) json(ctx context.Context, method, p string, q url.Values, idem 
 	const tries = 3
 	for i := range tries {
 		if i > 0 {
+			wait, ok := RetryWait(last, time.Duration(i)*300*time.Millisecond)
+			if !ok {
+				return last
+			}
 			select {
 			case <-ctx.Done():
 				return ctx.Err()
-			case <-time.After(time.Duration(i) * 300 * time.Millisecond):
+			case <-time.After(wait):
 			}
 		}
 		if payload != nil {

@@ -27,6 +27,14 @@ project's `.env`, and pass the same `-p <name>` to every `docker compose` comman
 | `quickstart.py` | The same with the Python SDK (`python3 -m venv .venv && . .venv/bin/activate && pip install mirabase && python3 examples/quickstart.py`; Debian, Ubuntu and Homebrew Python refuse `pip install` outside a virtual environment, PEP 668) |
 | `mcp.json` | An MCP client configuration for the starter (`http://127.0.0.1:4010`; use `4379` for the source stack). It reads the agent's own key from `AGENT_KEY`, never the root key: `./scripts/self-host.sh agent --starter` issues one ([MCP](../docs/mcp.md#give-the-agent-its-own-key)) |
 
+## Offline examples
+
+These need no engine, key or network call:
+
+| Example | Stack | Shows | One command |
+| --- | --- | --- | --- |
+| [timneh-preview](timneh-preview/) | Node | One Timneh note sentence as a first `mira.files.write`: cancel builds no request, and a changed or inactive entry is skipped | `node examples/timneh-preview/preview.mjs` |
+
 ## Projects
 
 Small projects you can run in a few minutes, each with a README, a `.env.example` and one command. The framework

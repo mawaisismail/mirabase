@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { apiError, FakeDeveloperServer, sha256Base64 } from "../../test-support/fake-developer-server.js";
-import { type ContentView, MAX_PUT_BYTES, Mirabase, MirabaseError } from "./index.js";
+import { type ContentView, MAX_PUT_BYTES, Mirabase, MirabaseConfigError, MirabaseError } from "./index.js";
 
 const FILES = "/v2/spaces/spc_default/files";
 const UPLOADS = "/v2/spaces/spc_default/uploads";
@@ -43,6 +43,25 @@ describe("files", () => {
     await mb.files.write("/b.md", "b");
     expect(server.to("PUT", FILES).map((request) => request.query.get("session_id"))).toEqual(["sess-1", null]);
     expect(server.to("PATCH", FILES)[0]?.query.get("session_id")).toBe("sess-2");
+  });
+
+  test("write and edit carry the message and base version as query parameters, only when given", async () => {
+    const receipt = { json: { entry: { id: "e1" }, version_id: "ver_1", version_created: true } };
+    server.route("PUT", FILES, receipt).route("PATCH", FILES, receipt);
+    await mb.files.write("/a.md", "a", { message: "why", baseVersionId: "ver_0" });
+    await mb.files.write("/a.md", "a", { message: "" });
+    await mb.files.write("/a.md", "a");
+    await mb.files.edit("/a.md", { old_text: "a", new_text: "b" }, { message: "fix" });
+    await mb.files.edit("/a.md", { old_text: "b", new_text: "c" });
+    expect(
+      server.to("PUT", FILES).map((request) => [request.query.get("message"), request.query.get("base_version_id")]),
+    ).toEqual([
+      ["why", "ver_0"],
+      ["", null],
+      [null, null],
+    ]);
+    expect(server.to("PATCH", FILES).map((request) => request.query.get("message"))).toEqual(["fix", null]);
+    expect(server.to("PATCH", FILES).every((request) => !request.query.has("base_version_id"))).toBe(true);
   });
 
   test("write carries occurredAt, metadata and memoryExclude in the query, and only when given", async () => {
@@ -250,6 +269,13 @@ describe("large files", () => {
       server.route("PUT", `/store/${part}`, { headers: { ETag: `"etag-${part}"` } });
     }
   }
+
+  test("a large write refuses message or baseVersionId before anything is sent", async () => {
+    await expect(mb.files.write("/big.bin", content, { message: "why" })).rejects.toBeInstanceOf(MirabaseConfigError);
+    await expect(mb.files.write("/big.bin", content, { baseVersionId: "ver_0" })).rejects.toBeInstanceOf(MirabaseConfigError);
+    expect(server.to("POST", UPLOADS)).toEqual([]);
+    expect(server.to("PUT", FILES)).toEqual([]);
+  });
 
   test("a large write carries its session id on the completion", async () => {
     stubUpload();

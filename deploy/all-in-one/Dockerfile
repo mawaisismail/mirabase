@@ -31,16 +31,13 @@ USER root
 # - busybox 1.37.0-r34 (with busybox-binsh and ssl_client) fixes CVE-2026-38753, -38754, -38755, -124747 and
 #   CVE-2025-60876 in r31.
 # - cups-libs 2.4.21-r0 (a LibreOffice dependency) fixes CVE-2026-55453 in 2.4.18-r0.
-# They are pinned per architecture because Alpine has published these revisions for x86_64 only; aarch64 still has the
-# revisions the engine image carries, the newest ones there, so its pins keep them. Move the aarch64 pins up once
-# Alpine publishes the new revisions for it. An unknown architecture fails the build.
-# Until then the arm64 vulnerability scan accepts these findings, through 2026-12-30 only, expiring
-# 2026-12-31 00:00 UTC (.github/trivy/arm64-alpine-lag.yaml; delete it when these pins move).
+# They are pinned per architecture because Alpine's builders do not publish a revision for every architecture on the
+# same day; both architectures now have these revisions. An unknown architecture fails the build.
 RUN case "$(apk --print-arch)" in \
       x86_64) apk add --no-cache sqlite-libs=3.54.1-r1 busybox=1.37.0-r34 busybox-binsh=1.37.0-r34 \
         ssl_client=1.37.0-r34 cups-libs=2.4.21-r0 ;; \
-      aarch64) apk add --no-cache sqlite-libs=3.53.4-r0 busybox=1.37.0-r31 busybox-binsh=1.37.0-r31 \
-        ssl_client=1.37.0-r31 cups-libs=2.4.18-r0 ;; \
+      aarch64) apk add --no-cache sqlite-libs=3.54.1-r1 busybox=1.37.0-r34 busybox-binsh=1.37.0-r34 \
+        ssl_client=1.37.0-r34 cups-libs=2.4.21-r0 ;; \
       *) echo "no pins for $(apk --print-arch)" >&2; exit 1 ;; \
     esac \
     && apk add --no-cache \

@@ -256,6 +256,27 @@ describe("a pinned client", () => {
     }
     expect(server.requests).toHaveLength(0);
   });
+
+  test("a call's space or spaceId refuses an empty id instead of falling back, before any request", async () => {
+    for (const mb of [client(), client({ space: "spc_x" })]) {
+      for (const space of ["", "   "]) {
+        // Async, so a list that refuses when it is made counts like a call that rejects.
+        const calls: (() => Promise<unknown>)[] = [
+          async () => mb.entries.purgeTrash({ space }),
+          async () => mb.entries.purgeTrash({ spaceId: space }),
+          async () => mb.entries.delete({ path: "/a.md", space }),
+          async () => mb.entries.delete({ path: "/a.md", spaceId: space }),
+          async () => mb.files.delete("/a.md", { space }),
+          async () => mb.snapshots.list({ space }).toArray(),
+          async () => mb.search("q", { space }),
+        ];
+        for (const call of calls) {
+          await expect(call()).rejects.toMatchObject({ code: "invalid_space_id", action: "fix_request", status: 0 });
+        }
+      }
+    }
+    expect(server.requests).toHaveLength(0);
+  });
 });
 
 describe("base URL", () => {

@@ -31,7 +31,7 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Biome, workspace versions, module boundaries, expiry of vulnerability-scan exceptions
+      - name: Biome, workspace versions, module boundaries
         run: pnpm lint
       - name: Quality check tests
         run: node --test scripts/quality/*.test.mjs
@@ -195,6 +195,8 @@ jobs:
         with:
           version: "0.11.7"
       - run: pnpm install --frozen-lockfile
+      - name: Offline examples
+        run: node --test examples/timneh-preview/preview.test.mjs
       - name: Pack the SDK, build the integrations, install the examples
         run: node examples/scripts/setup.mjs
       - name: TypeScript examples

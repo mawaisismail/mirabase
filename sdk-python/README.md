@@ -76,8 +76,9 @@ print(answer["status"], answer["answer"], answer["citations"])
 mine = mb.space("spc_123").search("when do we ship?")
 ```
 
-`space(id)` and the `space`/`space_id` client options require a non-empty string (not only whitespace); any other
-value is refused before a request with `MirabaseConfigError` (`invalid_space_id`).
+`space(id)`, the `space`/`space_id` client options and a call's `space` option (or its alias `space_id` where the call
+takes both), when given, require a non-empty string (not only whitespace); any other value is refused before a
+request with `MirabaseConfigError` (`invalid_space_id`).
 
 `AsyncMirabase` has the same methods for `asyncio`. Every operation of the API is also available as
 a method on `mb.raw`, which is not pinned: it sends what you pass.
@@ -345,6 +346,8 @@ chat-completions or messages response; pass `reply_text=lambda reply: ...` for a
 - **One Space.** Turns are stored in `space`, or in the Mirabase client's Space (the one it is pinned to, else
   your default Space), and context is read from that same Space. The wrapper reads and writes only the Space
   you select; give each end user a Space, and use scoped keys or memberships to enforce that one cannot read another's. `recall_spaces` reads from other Spaces instead, or from `"all"` the key can read.
+  An empty or whitespace-only `space` is refused with `invalid_space_id`: given to the wrapper, it raises; given to
+  one call, that call runs without memory and the error is reported.
 - **It never fails your model call.** Recall waits at most `recall_timeout` (3 seconds) before the model call goes ahead without context, and
   after three failed reads in a row, recall is skipped for 30 seconds. Turns are stored on worker threads; the interpreter
   waits for them at exit, and `openai.mirabase.flush()` waits earlier (`background=False` stores before

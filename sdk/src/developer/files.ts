@@ -1,5 +1,6 @@
 import { type ClientContext, type SpaceOption, spaceOf } from "./context.js";
 import { defined, requestOptions } from "./context.js";
+import { MirabaseConfigError } from "./errors.js";
 import type {
   BranchFileDeletion,
   ContentUrl,
@@ -57,6 +58,16 @@ export interface FileWriteOptions extends SpaceOption, BranchOption {
    * conversation with. Recorded on the version and shown by `lineage`. Main only.
    */
   readonly sessionId?: string;
+  /**
+   * Why the file changed, 1 to 120 characters, stored as the version's message. Main only. Not with a file large
+   * enough to go through uploads.
+   */
+  readonly message?: string;
+  /**
+   * The version this write was based on, recorded with the write. It is not enforced: the reply carries `stale_base`
+   * when the file has moved on. Main only. Not with a file large enough to go through uploads.
+   */
+  readonly baseVersionId?: string;
   /**
    * When the file's content happened, such as when a recording was captured: a `Date` or an RFC 3339
    * string with an offset. Retrieval's time filter goes by it. Only changes when sent. Main only.
@@ -163,8 +174,8 @@ export class FilesResource {
     const input: FileWriteOptions = options ?? {};
     const space_id = await this.context.spaceId(spaceOf(input));
     const {
-      contentType, ifMatch, createOnly, waitSeconds: _wait, branch, mode, sessionId, metadata, memoryExclude,
-      occurredAt: occurred, ...rest
+      contentType, ifMatch, createOnly, waitSeconds: _wait, branch, mode, sessionId, message, baseVersionId, metadata,
+      memoryExclude, occurredAt: occurred, ...rest
     } = input;
     const occurredAt = instantOf(occurred);
     const request = requestOptions(rest);
@@ -178,6 +189,14 @@ export class FilesResource {
     const size = content instanceof Blob ? content.size : undefined;
     const bytes = content instanceof Blob ? undefined : await toBytes(content);
     if ((size ?? bytes?.byteLength ?? 0) > MAX_PUT_BYTES) {
+      // The multipart completion has no query for these, so refuse rather than drop them silently.
+      if (message !== undefined || baseVersionId !== undefined) {
+        throw new MirabaseConfigError(
+          "upload_unsupported_option",
+          "`message` and `baseVersionId` are not sent with a multipart upload (a file over 16 MiB): the completion cannot carry them.",
+          "fix_request",
+        );
+      }
       const source = byteSourceOf(bytes ?? (content as Blob));
       return uploadLargeFile(this.context, space_id, path, source, {
         ...request,
@@ -202,6 +221,8 @@ export class FilesResource {
             branch,
             mode,
             session_id: sessionId,
+            message,
+            base_version_id: baseVersionId,
             occurred_at: occurredAt,
             // The body is the file's bytes, so metadata rides in the query as JSON.
             metadata: metadata === undefined ? undefined : JSON.stringify(metadata),
@@ -409,19 +430,19 @@ export class FilesResource {
    * Exact-match edits on a UTF-8 text file. A concurrent change to the base is retried once by the
    * service unless `ifMatch` is set.
    */
-  async edit<O extends Omit<FileWriteOptions, "contentType" | "createOnly" | "mode">>(
+  async edit<O extends Omit<FileWriteOptions, "contentType" | "createOnly" | "mode" | "baseVersionId">>(
     path: string,
     edits: FileEdit | readonly FileEdit[],
     options?: O,
   ): Promise<OnBranch<O, FileWrite, BranchFileWrite>> {
     const input: FileWriteOptions = options ?? {};
     const space_id = await this.context.spaceId(spaceOf(input));
-    const { ifMatch, waitSeconds: _wait, branch, sessionId, ...rest } = input;
+    const { ifMatch, waitSeconds: _wait, branch, sessionId, message, ...rest } = input;
     const request = requestOptions(rest);
     return this.context.ops.filesPatch(
       {
         pathParams: { space_id },
-        query: { path, ...defined({ branch, session_id: sessionId }) },
+        query: { path, ...defined({ branch, session_id: sessionId, message }) },
         headers: defined({ "If-Match": ifMatch }),
         body: { edits: Array.isArray(edits) ? [...edits] : [edits as FileEdit] },
       },

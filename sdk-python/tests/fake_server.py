@@ -60,7 +60,7 @@ class FakeServer:
                 recorded = Recorded(
                     method=self.command,
                     path=parts.path,
-                    query={name: values[0] for name, values in parse_qs(parts.query).items()},
+                    query={name: values[0] for name, values in parse_qs(parts.query, keep_blank_values=True).items()},
                     headers=self.headers,
                     body=self.rfile.read(length),
                     peer=self.client_address[:2],

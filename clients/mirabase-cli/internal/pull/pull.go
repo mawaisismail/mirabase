@@ -348,7 +348,10 @@ func fetch(ctx context.Context, c *api.Client, root *os.Root, o Options, n api.T
 	var last error
 	for i := range tries {
 		if i > 0 {
-			wait := max(api.RetryAfterOf(last), time.Duration(i)*500*time.Millisecond)
+			wait, ok := api.RetryWait(last, time.Duration(i)*500*time.Millisecond)
+			if !ok {
+				break
+			}
 			select {
 			case <-ctx.Done():
 				return entry{}, ctx.Err()

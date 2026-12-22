@@ -33,7 +33,8 @@ func (s *EntriesService) List(params *EntryListParams, opts ...RequestOption) *P
 	if params != nil {
 		p = *params
 	}
-	query := map[string]string{"limit": itoa(p.Limit), "space_id": s.c.spaceFilter(p.Space, p.AllSpaces), "q": p.Q, "state": p.State}
+	space, spaceErr := s.c.spaceFilter(p.Space, p.AllSpaces)
+	query := map[string]string{"limit": itoa(p.Limit), "space_id": space, "q": p.Q, "state": p.State}
 	if p.Trashed {
 		query["trashed"] = "true"
 	}
@@ -42,6 +43,9 @@ func (s *EntriesService) List(params *EntryListParams, opts ...RequestOption) *P
 		query["metadata"] = string(data)
 	}
 	return newPager(func(ctx context.Context, cursor string) (*Page[Entry], error) {
+		if spaceErr != nil {
+			return nil, spaceErr
+		}
 		return getPage[Entry](ctx, s.c.t, opEntriesList, nil, query, cursor, opts)
 	})
 }
@@ -114,15 +118,21 @@ func (s *EntriesService) Revert(ctx context.Context, entryID string, versionID s
 }
 
 // spaceFilter is the space_id a list call sends: none with AllSpaces, then the Space the call names, then the
-// pinned Space. An unpinned client sends none, so the list covers every Space the key can read.
-func (c *Client) spaceFilter(space string, all bool) string {
+// pinned Space. An unpinned client sends none, so the list covers every Space the key can read. A named Space that
+// is only white space is refused, with AllSpaces too.
+func (c *Client) spaceFilter(space string, all bool) (string, error) {
+	if space != "" {
+		if err := usableSpaceID(space); err != nil {
+			return "", err
+		}
+	}
 	if all {
-		return ""
+		return "", nil
 	}
 	if space != "" {
-		return space
+		return space, nil
 	}
-	return c.pinned
+	return c.pinned, nil
 }
 
 // ConversationsService stores chat history; memories are distilled from it. Reach it as Client.Conversations.

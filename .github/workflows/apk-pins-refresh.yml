@@ -5,10 +5,7 @@ name: Alpine package pins
 # building without cache and the image keeps the findings the update fixes. Every day, before the image cold build
 # (image-cold-build.yml, 04:17 UTC), this reads the x86_64 and aarch64 package indexes and opens one pull request that
 # moves the pins of apps/mirabase-engine/Dockerfile and deploy/all-in-one/Dockerfile to the revisions Alpine serves
-# (scripts/quality/apk-pins-refresh.mjs says how). When the aarch64 pins move above the revisions that an arm64
-# vulnerability-scan exception in .github/trivy/ accepts, the pull request body says so; the exception and its
-# `trivy_ignorefile` matrix entries are removed by a maintainer (`--remove-ignore-files`), because a token that changes
-# .github/workflows/ needs the Workflows permission, which the App is not given.
+# (scripts/quality/apk-pins-refresh.mjs says how).
 #
 # The pull request is the App's (the repository review App, docs/review-bot.md): its commit is authored, committed and
 # signed off by the App's bot user, so the DCO check passes, and, unlike one opened with the workflow token, it starts
@@ -49,9 +46,7 @@ jobs:
       - name: Read both architectures' package indexes and move the pins
         run: node scripts/quality/apk-pins-refresh.mjs --write --summary "$RUNNER_TEMP/body.md"
       - name: Check the pins that were written
-        run: |
-          node scripts/quality/dockerfile-pins.mjs apps/mirabase-engine/Dockerfile deploy/all-in-one/Dockerfile
-          node scripts/quality/trivy-ignore-expiry.mjs
+        run: node scripts/quality/dockerfile-pins.mjs apps/mirabase-engine/Dockerfile deploy/all-in-one/Dockerfile
       - name: Without the App, report the moves here and fail when there are any
         if: env.APP_CONFIGURED != 'true'
         run: |

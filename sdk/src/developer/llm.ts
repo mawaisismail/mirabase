@@ -45,7 +45,7 @@
  *
  * The clients are matched by shape. This module does not import `openai` or `@anthropic-ai/sdk`.
  */
-import type { SpaceOption } from "./context.js";
+import { requireSpaceId, type SpaceOption } from "./context.js";
 import { MirabaseConfigError, MirabaseError } from "./errors.js";
 import type { ContextResponse, ConversationMessage, IngestConversation, IngestReceipt } from "./generated/operations.js";
 import type { ContextOptions } from "./knowledge.js";
@@ -283,13 +283,17 @@ class MemoryLayer {
   readonly handle: MemoryHandle;
 
   constructor(private readonly options: MemoryOptions) {
+    if (options.space !== undefined) requireSpaceId(options.space);
     this.sessionId = options.sessionId ?? `llm-${crypto.randomUUID()}`;
     this.handle = Object.freeze({ sessionId: this.sessionId, flush: (timeoutMs?: number) => this.flush(timeoutMs) });
   }
 
   settings(call: MemoryCallOptions | undefined): Settings {
+    // An empty or whitespace-only Space is refused (thrown before anything is read or stored, so this call goes out
+    // without memory) rather than sent: the service would refuse the read, and the turn could not be stored.
+    const space = call?.space ?? this.options.space;
     return {
-      space: call?.space ?? this.options.space,
+      space: space === undefined ? undefined : requireSpaceId(space),
       recallSpaces: call?.recallSpaces ?? this.options.recallSpaces,
       sessionId: call?.sessionId ?? this.sessionId,
       recall: call?.recall ?? this.options.recall ?? true,

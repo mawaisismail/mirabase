@@ -30,11 +30,15 @@ func (s *MemoriesService) List(params *MemoryListParams, opts ...RequestOption) 
 	if params != nil {
 		p = *params
 	}
+	space, spaceErr := s.c.spaceFilter(p.Space, p.AllSpaces)
 	query := map[string]string{
-		"limit": itoa(p.Limit), "space_id": s.c.spaceFilter(p.Space, p.AllSpaces), "scope": p.Scope,
+		"limit": itoa(p.Limit), "space_id": space, "scope": p.Scope,
 		"status": p.Status, "kind": p.Kind, "entry_id": p.EntryID, "q": p.Q,
 	}
 	return newPager(func(ctx context.Context, cursor string) (*Page[Memory], error) {
+		if spaceErr != nil {
+			return nil, spaceErr
+		}
 		return getPage[Memory](ctx, s.c.t, opMemoriesList, nil, query, cursor, opts)
 	})
 }

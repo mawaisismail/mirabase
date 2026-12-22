@@ -12,7 +12,7 @@ from datetime import datetime
 from email.message import Message
 from typing import Any, BinaryIO, Iterator, Sequence
 
-from ._errors import MirabaseError
+from ._errors import MirabaseConfigError, MirabaseError
 from ._generated import types
 from ._http import Paginator, RequestOptions
 from ._resource import Resource, lazy, one_space
@@ -156,9 +156,15 @@ class Files(Resource):
         occurred_at: str | datetime | None = None,
         metadata: types.Metadata | None = None,
         memory_exclude: bool | None = None,
+        message: str | None = None,
+        base_version_id: str | None = None,
         options: RequestOptions | None = None,
     ) -> types.FileWrite | types.BranchFileWrite:
         """Create or replace a file. A body over 16 MiB goes through multipart upload on its own.
+        ``message`` is why the file changed, stored as the version's message; ``base_version_id`` is the version
+        this write was based on, recorded but not enforced (the reply carries ``stale_base`` when the file moved on).
+        Both are for main only (422 with ``branch``). A body over 16 MiB with either one raises
+        ``MirabaseConfigError`` before anything is sent, because the multipart completion cannot carry them.
 
         ``content`` is text, bytes, a ``pathlib.Path`` or a seekable binary file; the last two stay on
         disk. ``wait_seconds`` holds the response up to 10 seconds for indexing, with
@@ -181,6 +187,13 @@ class Files(Resource):
         source = _Source(content)
         try:
             if source.size > MAX_PUT_BYTES:
+                if message is not None or base_version_id is not None:
+                    raise MirabaseConfigError(
+                        "upload_unsupported_option",
+                        "``message`` and ``base_version_id`` are not sent with a multipart upload (a body over 16 MiB): "
+                        "the completion cannot carry them.",
+                        "fix_request",
+                    )
                 return self._upload(
                     space_id, path, source, declared, if_match, if_none_match, branch, mode, options, session_id=session_id,
                     occurred_at=occurred, metadata=metadata, memory_exclude=memory_exclude,
@@ -195,6 +208,8 @@ class Files(Resource):
                 # The body is the file's bytes, so metadata rides in the query as JSON.
                 metadata=None if metadata is None else json.dumps(metadata, separators=(",", ":"), ensure_ascii=False),
                 memory_exclude=memory_exclude,
+                message=message,
+                base_version_id=base_version_id,
                 body=source.read(0, source.size),
                 content_type=declared,
                 if_match=if_match,
@@ -463,17 +478,20 @@ class Files(Resource):
         wait_seconds: int | None = None,
         branch: str | None = None,
         session_id: str | None = None,
+        message: str | None = None,
         space: str | None = None,
         space_id: str | None = None,
         options: RequestOptions | None = None,
     ) -> types.FileWrite | types.BranchFileWrite:
-        """Exact-match edits on a UTF-8 text file. ``wait_seconds`` and ``session_id`` are as in ``write``."""
+        """Exact-match edits on a UTF-8 text file. ``wait_seconds``, ``session_id`` and ``message`` are as in ``write``.
+        There is no ``base_version_id``: the edit endpoint does not take one."""
         space = one_space(space, space_id)
         return self._ops.files_patch(
             space_id=self._space(space),
             path=path,
             branch=branch,
             session_id=session_id,
+            message=message,
             body={"edits": [edits] if isinstance(edits, dict) else list(edits)},
             if_match=if_match,
             options=_with_wait(options, wait_seconds),

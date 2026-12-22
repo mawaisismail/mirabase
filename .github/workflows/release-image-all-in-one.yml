@@ -187,10 +187,6 @@ jobs:
             runner: ubuntu-24.04-arm
             trivy_asset: Linux-ARM64
             trivy_sha256: fd74c0251b136a68532f1cdbe38c3a52c2da1b4f11b0b81f643babfbc36ca595
-            # Temporary, arm64 only, expires 2026-12-31 00:00 UTC (applies through 2026-12-30): findings Alpine has fixed
-            # for x86_64 but not yet for aarch64 (the file says which and why). amd64 has no ignore file. Remove this line
-            # with the file.
-            trivy_ignorefile: .github/trivy/arm64-alpine-lag.yaml
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     # Read-only: this job runs the scanners and the image itself, so it holds nothing that could push or sign.
@@ -250,13 +246,8 @@ jobs:
           echo "$SHA256  $RUNNER_TEMP/$ASSET" | sha256sum --check --strict
           mkdir -p "$RUNNER_TEMP/trivy" && tar -xzf "$RUNNER_TEMP/$ASSET" -C "$RUNNER_TEMP/trivy" trivy
       - name: Scan for known vulnerabilities (fails on fixable critical or high findings)
-        env:
-          # Empty on amd64, so no --ignorefile is passed and the scan runs exactly as before. Not named TRIVY_IGNOREFILE,
-          # which Trivy would read itself: the flag below is the only way the file reaches Trivy.
-          SCAN_IGNOREFILE: ${{ matrix.trivy_ignorefile }}
         run: |
-          "$RUNNER_TEMP/trivy/trivy" image --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --no-progress \
-            ${SCAN_IGNOREFILE:+--ignorefile "$SCAN_IGNOREFILE"} "$LOCAL"
+          "$RUNNER_TEMP/trivy/trivy" image --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --no-progress "$LOCAL"
       - name: The smoke test on the built image (serve and mcp-stdio)
         run: deploy/all-in-one/smoke.sh "$LOCAL" 180
       - name: Export the checked image as a file (with SBOM and provenance)

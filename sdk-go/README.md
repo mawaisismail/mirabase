@@ -85,6 +85,43 @@ pack, err := mb.Context(ctx, "plan the launch", &mirabase.ContextParams{
 A complete program is in [examples/quickstart](examples/quickstart/main.go). Run it from this directory with
 `MIRABASE_API_KEY` set (and `MIRABASE_API_URL` for a local or self-hosted server): `go run ./examples/quickstart`.
 
+## Short path
+
+Store and recall memory in one line each, with the same defaults as `remember`, `recall` and
+`forget` in the TypeScript and Python SDKs. Each is one request to an operation that also has a full method; reach for
+that one when you need an option these leave out. Not ported yet: the TypeScript and Python options that wait until a
+remembered sentence is searchable, and that wait for memories after a batch of messages.
+
+```go
+// One sentence is one memory (kind "decision" unless RememberParams.Kind says otherwise) in the client's Space.
+m, err := mb.Remember(ctx, "Ada prefers short answers.", nil)
+
+// Chat messages are one conversation batch, with credentials redacted; a session id is made when none is given.
+_, err = mb.RememberMessages(ctx, []mirabase.ConversationMessage{
+	{Role: "user", Content: "We ship on Friday."},
+	{Role: "assistant", Content: "Noted."},
+}, &mirabase.RememberMessagesParams{SessionID: "chat-42"})
+
+// One compact context request (a 2,500-token budget unless RecallParams.BudgetTokens is set; the query is cut to
+// its last 1,000 characters). Text is ready for a system prompt and is "" when nothing was found.
+recalled, err := mb.Recall(ctx, "When do we ship?", nil)
+fmt.Println(recalled.Text)       // <mirabase_context> ... </mirabase_context>
+fmt.Println(recalled.Citations)  // the sources it cites as [c1], [c2]
+
+_, err = mb.Forget(ctx, m.ID)
+```
+
+| Method | Full method |
+| --- | --- |
+| `Remember` | `Memories.Create` |
+| `RememberMessages` | `Conversations.Add` |
+| `Recall` | `Context` with `Render: "compact"` |
+| `Forget` | `Memories.Forget` |
+
+`Recall` writes every `<` of the stored content (and its fullwidth and small lookalikes) as `&lt;`, so nothing a
+document says can close the `<mirabase_context>` block. On a pinned client (`mb.Space(id)`, `WithSpace`),
+`Remember` (project scope), `RememberMessages` and `Recall` use the pinned Space; `Forget` takes no Space.
+
 ## Client options
 
 | Option | Default | |
@@ -92,7 +129,7 @@ A complete program is in [examples/quickstart](examples/quickstart/main.go). Run
 | `WithAPIKey(key)` | `MIRABASE_API_KEY` | Surrounding white space is dropped; any other character outside printable ASCII is refused before anything is sent, and the error never contains the key. |
 | `WithBaseURL(url)` | `MIRABASE_API_URL`, then `https://api.mirabase.io` | `https`, or `http` on hosts that stay private: loopback, private addresses, `.localhost`, `.local`, `.internal` and one-label service names (`http://mirabase:4379`). No credentials, query or fragment; never a link-local address such as a cloud metadata service. |
 | `WithInsecureHTTP()` | off | Allows plain `http` on a public host name, which sends the key unencrypted. |
-| `WithSpace(id)` | the default Space | Pins the client to a Space. `mb.Space(id)` and `mb.SpaceFor(ctx, externalID, nil)` do the same per end user. |
+| `WithSpace(id)` | the default Space | Pins the client to a Space. `mb.Space(id)` and `mb.SpaceFor(ctx, externalID, nil)` do the same per end user. `WithSpace` and `mb.Space` refuse an empty or white-space-only id with `CodeInvalidSpaceID` before anything is sent. |
 | `WithTimeout(d)` | 60s | Per attempt. A streamed answer's clock stops at the headers; a 45 s idle timer takes over. |
 | `WithMaxRetries(n)` | 3 | See [Retries](#retries). |
 | `WithMaxRetryAfter(d)` | 60s | A longer `Retry-After` is returned as the error instead of waited out. |
@@ -113,7 +150,7 @@ The client is safe for concurrent use. Printing it (`%v`, `%+v`, `%#v`) or encod
 | Spaces | `Spaces.List`, `Get`, `Default`, `Create`, `Update`, `Ensure`, `FindByExternalID`, `Delete`; `Client.Space`, `SpaceFor`, `SpaceID` |
 | Entries | `Entries.List`, `Get`, `Delete`, `Restore` (out of the trash); `ListVersions`, `Revert` (an older version becomes the latest, as a new version) |
 | Retrieval | `Search`, `Context`, `ContextFeedback`, `Answer`, `AnswerStream` |
-| Memory | `Conversations.Add` (chat history in, memories out); `Memories.List`, `Create`, `Get`, `Forget`, `Restore` (bring a forgotten memory back; since 0.11.5) |
+| Memory | `Remember`, `RememberMessages`, `Recall`, `Forget` (the [short path](#short-path)); `Conversations.Add` (chat history in, memories out); `Memories.List`, `Create`, `Get`, `Forget`, `Restore` (bring a forgotten memory back; since 0.11.5) |
 | Account | `Whoami`; `Keys.List`, `Get`; `Usage.Summary`, `Limits`; `Billing.Balance`, `Ledger` (Mirabase Cloud only: a self-hosted server answers 404) |
 | Jobs | `Jobs.Get`, `Wait` (follow `IngestReceipt.JobID` until the content is indexed), `Cancel` (stop a running job; safe to repeat) |
 

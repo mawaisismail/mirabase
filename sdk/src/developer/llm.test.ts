@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { apiError, FakeDeveloperServer } from "../../test-support/fake-developer-server.js";
 import {
+  autoMemory,
   type ContextResponse,
   type IngestReceipt,
   type MemoryBackend,
   type MemoryOptions,
   Mirabase,
+  MirabaseConfigError,
   MirabaseError,
   withMirabase,
   wrapAnthropic,
@@ -423,6 +425,43 @@ describe("per-call overrides", () => {
     const roles = (path: string) => sent(path).flatMap((batch) => (batch.messages as { role: string }[]).map(({ role }) => role));
     expect(roles("/v2/spaces/spc_a/ingest")).toEqual(["user", "assistant"]);
     expect(roles("/v2/spaces/spc_b/ingest")).toEqual(["user", "assistant"]);
+  });
+
+  test.each(["", "   "])("an empty Space on a call (%j) is refused and nothing is read or stored", async (value) => {
+    // Sending it would make the service refuse the read, and the turn could not be stored.
+    const { client, calls } = fakeOpenAI();
+    const openai = wrapOpenAI(client, memory({ space: "spc_home" }));
+    const params = { model: "m", messages: [ask()] };
+    await openai.chat.completions.create(withMirabase(params, { space: value }));
+    await openai.mirabase.flush();
+    expect(calls.map(({ params }) => params)).toEqual([params]);
+
+    const auto = autoMemory(memory({ space: "spc_home" }));
+    expect(await auto.run([ask()], () => "Friday.", { space: value })).toBe("Friday.");
+    await auto.flush();
+
+    expect(server.requests.filter(({ method }) => method === "POST")).toEqual([]);
+    expect(errors.map(({ stage, error }) => [stage, (error as MirabaseError).code])).toEqual([
+      ["recall", "invalid_space_id"],
+      ["recall", "invalid_space_id"],
+    ]);
+    expect(errors[0]?.error).toBeInstanceOf(MirabaseConfigError);
+  });
+
+  test.each(["", "   "])("an empty Space given to the wrapper (%j) is refused when it is made and when it is used", async (value) => {
+    expect(() => wrapOpenAI(fakeOpenAI().client, memory({ space: value }))).toThrow(
+      expect.objectContaining({ code: "invalid_space_id", action: "fix_request" }),
+    );
+    expect(() => autoMemory(memory({ space: value }))).toThrow(expect.objectContaining({ code: "invalid_space_id" }));
+
+    // Options changed after the wrapper was made are checked on each call too.
+    const options = { ...memory(), space: "spc_home" };
+    const auto = autoMemory(options);
+    options.space = value;
+    expect(await auto.run([ask()], () => "Friday.")).toBe("Friday.");
+    await auto.flush();
+    expect(server.requests.filter(({ method }) => method === "POST")).toEqual([]);
+    expect(errors.map(({ stage, error }) => [stage, (error as MirabaseError).code])).toEqual([["recall", "invalid_space_id"]]);
   });
 
   test("the wrapper's Space and budget apply when a call names none", async () => {

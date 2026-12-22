@@ -14,12 +14,14 @@ import os
 import re
 import typing
 import unittest
+from collections.abc import Iterable
 from typing import Any, Callable
 from unittest import mock
 
 from fake_server import FakeServer
 from mirabase import DEFAULT_BASE_URL, AsyncMirabase, Mirabase, MirabaseConfigError
 from mirabase._generated.operations import OPERATIONS, DeveloperOperations
+from mirabase._resource import Resource
 
 SPACE_NAME = re.compile(r"space")
 
@@ -249,6 +251,109 @@ class SpacePin(unittest.TestCase):
         asyncio.run(run())
         self.assertEqual(self.sent("Entries_list"), ["spc_x"])
         self.assertEqual(self.sent("Memories_list"), ["spc_x"])
+
+
+def _resources(owner: Any, prefix: str, seen: set[int]) -> Any:
+    """Every resource reachable from a client, nested ones (``entries.dreams``) included."""
+    for name, value in vars(owner).items():
+        if isinstance(value, Resource) and id(value) not in seen:
+            seen.add(id(value))
+            yield prefix + name, value
+            yield from _resources(value, prefix + name + ".", seen)
+
+
+class EmptySpaceOnACall(unittest.TestCase):
+    """``space=""`` on one call is refused, like ``mb.space("")``. It used to fall back to the pinned Space, then the
+    default Space, so ``purge_trash(space="")`` emptied the trash of a Space the caller did not name."""
+
+    def setUp(self) -> None:
+        self.server = FakeServer().with_default_space()
+        self.addCleanup(self.server.stop)
+
+    def assert_refused(self, run: Callable[..., Any], *args: Any, **kwargs: Any) -> None:
+        with self.assertRaises(MirabaseConfigError) as caught:
+            result = run(*args, **kwargs)
+            # A list is lazy: the Space is resolved when its first page is fetched.
+            if isinstance(result, Iterable) and not isinstance(result, (str, bytes, dict, list)):
+                _first(result)
+        self.assertEqual((caught.exception.code, caught.exception.action), ("invalid_space_id", "fix_request"))
+
+    def test_every_method_that_takes_space_refuses_an_empty_one_before_any_request(self) -> None:
+        checked = []
+        for pinned in (None, "spc_x"):
+            mb = Mirabase(api_key="mb_live_test", base_url=self.server.url, space=pinned)
+            # The client's own methods (remember, recall) and resources called directly (search, context, answer)
+            # count too.
+            for resource, value in [("mb", mb), *_resources(mb, "", set())]:
+                for name, method in inspect.getmembers(value, inspect.ismethod):
+                    parameters = inspect.signature(method).parameters
+                    if (name.startswith("_") and name != "__call__") or "space" not in parameters:
+                        continue
+                    required = {
+                        key: "x"
+                        for key, parameter in parameters.items()
+                        if parameter.default is inspect.Parameter.empty
+                        and parameter.kind not in (parameter.VAR_POSITIONAL, parameter.VAR_KEYWORD)
+                    }
+                    for space in ("", "   "):
+                        with self.subTest(method=f"{resource}.{name}", pinned=pinned, space=space):
+                            self.assert_refused(method, space=space, **required)
+                    checked.append(f"{resource}.{name}")
+        # A rename of `space` or of the resources would make this test check nothing.
+        self.assertGreater(len(set(checked)), 60)
+        self.assertLessEqual({"entries.purge_trash", "search.__call__", "mb.remember"}, set(checked))
+        self.assertEqual(self.server.requests, [])
+
+    def test_purge_trash_and_delete_with_an_empty_space_send_nothing(self) -> None:
+        for space in ("spc_x", "spc_default"):
+            self.server.route("POST", f"/v2/spaces/{space}/trash/purge", {"json": {"purged": 1, "has_more": False}})
+        unpinned = Mirabase(api_key="mb_live_test", base_url=self.server.url)
+        for mb in (unpinned, unpinned.space("spc_x")):
+            self.assert_refused(mb.entries.purge_trash, space="")
+            self.assert_refused(mb.entries.delete, {"path": "/a.md", "space": ""})
+            self.assert_refused(mb.entries.delete, {"path": "/a.md", "space_id": ""})
+            self.assert_refused(mb.space_id, "")
+        self.assertEqual(self.server.requests, [])
+
+    def test_an_entry_by_path_takes_space_or_its_alias_space_id(self) -> None:
+        # ``space_id`` used to be ignored here, so the Entry was looked up in the pinned Space.
+        self.server.route("HEAD", "/v2/spaces/spc_y/files", {"headers": {"Mirabase-Entry-Id": "ent_y"}})
+        self.server.route("DELETE", "/v2/entries/ent_y", {"json": {"entry_id": "ent_y", "deleted": True}})
+        mb = Mirabase(api_key="mb_live_test", base_url=self.server.url).space("spc_x")
+        with self.assertRaises(MirabaseConfigError) as caught:
+            mb.entries.delete({"path": "/a.md", "space": "spc_y", "space_id": "spc_z"})
+        self.assertEqual(caught.exception.code, "conflicting_space")
+        self.assertEqual(self.server.requests, [])
+        mb.entries.delete({"path": "/a.md", "space_id": "spc_y"})
+        self.assertEqual([(r.method, r.path) for r in self.server.requests], [
+            ("HEAD", "/v2/spaces/spc_y/files"),
+            ("DELETE", "/v2/entries/ent_y"),
+        ])
+
+    def test_the_async_client_refuses_an_empty_space_on_a_call(self) -> None:
+        import asyncio
+
+        async def run() -> None:
+            for mb in (
+                AsyncMirabase(api_key="mb_live_test", base_url=self.server.url),
+                AsyncMirabase(api_key="mb_live_test", base_url=self.server.url).space("spc_x"),
+            ):
+                hook = {"url": "https://example.com/hook", "events": ["entry.created"]}
+                for call, args, kwargs in (
+                    (mb.entries.purge_trash, (), {"space": ""}),
+                    (mb.webhooks.create, (hook,), {"space": ""}),
+                    (mb.space_id, ("",), {}),
+                ):
+                    with self.assertRaises(MirabaseConfigError) as caught:
+                        await call(*args, **kwargs)
+                    self.assertEqual(caught.exception.code, "invalid_space_id")
+                with self.assertRaises(MirabaseConfigError) as caught:
+                    async for _ in mb.snapshots.list(space=""):
+                        break
+                self.assertEqual(caught.exception.code, "invalid_space_id")
+
+        asyncio.run(run())
+        self.assertEqual(self.server.requests, [])
 
 
 class BaseUrlFromEnvironment(unittest.TestCase):

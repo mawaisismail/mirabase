@@ -174,8 +174,11 @@ class Mirabase:
 
     def space_id(self, override: str | None = None) -> str:
         """The Space a call that names none is made in: ``override``, else the client's pin, else the
-        account's default Space (looked up once)."""
-        return override or self._pinned_space or self._default_space.resolve(self.spaces)
+        account's default Space (looked up once). An ``override`` that is not ``None`` must be a non-empty string;
+        anything else raises ``MirabaseConfigError`` (``invalid_space_id``) rather than falling back."""
+        if override is not None:
+            return require_space_id(override)
+        return self._pinned_space or self._default_space.resolve(self.spaces)
 
     @property
     def pinned_space(self) -> str | None:

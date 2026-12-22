@@ -1275,7 +1275,7 @@ jobs:
               printf '\n## Engine image\n\n'
               printf 'For `linux/amd64` and `linux/arm64`. Deploy by digest:\n\n'
               printf '%s\n%s:%s@%s\n%s\n\n' "$fence" "$IMAGE" "$VERSION" "$DIGEST" "$fence"
-              printf 'Verify the signature:\n\n'
+              printf 'Verify the signature (with cosign 3, add `--new-bundle-format=false`):\n\n'
               printf '%s\ncosign verify %s@%s \\\n' "$fence" "$IMAGE" "$DIGEST"
               printf '  --certificate-identity-regexp "^%s/%s/\\.github/workflows/release-image\\.yml@refs/tags/v" \\\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY"
               printf '  --certificate-oidc-issuer https://token.actions.githubusercontent.com\n'
@@ -1360,7 +1360,7 @@ jobs:
               printf 'The engine, PostgreSQL and the embedding model in one container, for trying Mirabase out; not for production. '
               printf 'For `linux/amd64` and `linux/arm64`, built on the engine image above:\n\n'
               printf '%s\ndocker run -d --name mirabase -p 127.0.0.1:4010:4010 -v mirabase-data:/var/lib/mirabase %s:%s@%s\n%s\n\n' "$fence" "$IMAGE" "$VERSION" "$DIGEST" "$fence"
-              printf 'Verify the signature:\n\n'
+              printf 'Verify the signature (with cosign 3, add `--new-bundle-format=false`):\n\n'
               printf '%s\ncosign verify %s@%s \\\n' "$fence" "$IMAGE" "$DIGEST"
               printf '  --certificate-identity-regexp "^%s/%s/\\.github/workflows/release-image-all-in-one\\.yml@refs/tags/v" \\\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY"
               printf '  --certificate-oidc-issuer https://token.actions.githubusercontent.com\n'
