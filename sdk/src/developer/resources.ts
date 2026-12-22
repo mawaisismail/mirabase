@@ -72,7 +72,7 @@ import type {
 import { MirabaseError } from "./errors.js";
 import type { RequestOptions } from "./http.js";
 import { type DossierOptions, entryDossier } from "./knowledge-map.js";
-import { Paginator } from "./pagination.js";
+import { Paginator, recordCursor } from "./pagination.js";
 
 /** An Entry by id, or by the path of its file. */
 export type EntryRef = string | ({ readonly path: string } & SpaceAlias);
@@ -507,7 +507,9 @@ export function createTree(context: ClientContext): TreeResource {
     snapshot: async (path?: string, options?: TreeListOptions) => {
       const first = await pageOf(path, options);
       const nodes = [...first.data];
+      const seen = new Set<string>();
       for (let cursor = first.next_cursor; cursor !== undefined; ) {
+        recordCursor(seen, cursor);
         const page = await pageOf(path, options, cursor);
         nodes.push(...page.data);
         cursor = page.next_cursor;
@@ -1199,6 +1201,7 @@ export interface UsageResource {
 export function createUsage(context: ClientContext): UsageResource {
   const summary = async (options?: RequestOptions): Promise<UsageSummary> => {
     const data: SpaceUsageFigure[] = [];
+    const seen = new Set<string>();
     let totals: UsageFigure[] | undefined;
     let cursor: string | undefined;
     do {
@@ -1206,6 +1209,7 @@ export function createUsage(context: ClientContext): UsageResource {
       data.push(...page.data);
       totals ??= page.tenant_totals;
       cursor = page.next_cursor;
+      recordCursor(seen, cursor);
     } while (cursor !== undefined);
     return totals === undefined ? { data } : { data, tenant_totals: totals };
   };
