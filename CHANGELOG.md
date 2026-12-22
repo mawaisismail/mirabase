@@ -158,6 +158,9 @@ Template for each release. Keep the headings in this order and leave out the emp
 
 ### Fixed
 
+- `@mirabase/langgraph`: `examples/memory-graph.ts` failed at once with `ERR_MODULE_NOT_FOUND`, because it imported
+  `../src/index.js` and Node's type stripping does not map `.js` to `.ts`. It now imports `@mirabase/langgraph`, the
+  built package, as the Vercel AI example does.
 - A file deleted right after it was written no longer leaves a failed `index` job. The job, claimed before the delete, found
   the text already cleared, was tried three times and ended as failed, which counted as a processing failure.
 - The link to the API page in the README of `@mirabase/sdk` and of `mirabase` on PyPI was relative to this repository and

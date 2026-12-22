@@ -56,7 +56,11 @@ Each item is a file in the user's Space: every `put` keeps the earlier version, 
 the next thread, or another process with the same Space, reads it back.
 
 [examples/memory-graph.ts](examples/memory-graph.ts) is a graph that stores each message and recalls related ones for
-the next.
+the next. After the build in [Develop](../../README.md#develop), run it from the repository root:
+
+```sh
+(cd integrations/js/langgraph && node --experimental-strip-types examples/memory-graph.ts ada "I am vegetarian")
+```
 
 ## How LangGraph maps to Mirabase
 

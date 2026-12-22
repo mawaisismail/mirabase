@@ -13,7 +13,7 @@ import { randomUUID } from "node:crypto";
 import { Annotation, START, StateGraph } from "@langchain/langgraph";
 import { Mirabase } from "@mirabase/sdk/developer";
 
-import { MirabaseStore } from "../src/index.js";
+import { MirabaseStore } from "@mirabase/langgraph";
 
 const [user, message] = process.argv.slice(2);
 if (user === undefined || message === undefined) {
