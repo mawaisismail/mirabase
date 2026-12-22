@@ -12,7 +12,14 @@ export const COPIES = [
   ["js/_shared/tools.ts", ["js/vercel-ai", "js/langchain", "js/openai-agents", "js/mastra"].map((p) => `${p}/src/shared/tools.ts`)],
   ["js/_shared/memory-core.ts", ["js/vercel-ai", "js/mastra"].map((p) => `${p}/src/shared/memory-core.ts`)],
   ["js/_shared/conversation.ts", ["js/langchain", "js/openai-agents"].map((p) => `${p}/src/shared/conversation.ts`)],
-  ["js/_shared/limits.ts", ["js/vercel-ai", "js/langchain", "js/openai-agents", "js/mastra", "js/langgraph"].map((p) => `${p}/src/shared/limits.ts`)],
+  [
+    "js/_shared/limits.ts",
+    [
+      ...["js/vercel-ai", "js/langchain", "js/openai-agents", "js/mastra", "js/langgraph"].map((p) => `${p}/src/shared/limits.ts`),
+      // n8n loads a node from its own folder in dist/, so the copy sits next to the node rather than in src/.
+      "js/n8n/nodes/Mirabase/shared/limits.ts",
+    ],
+  ],
   [
     "python/_shared/_shared.py",
     ["langchain", "llamaindex", "openai-agents", "crewai", "langgraph", "google-adk"].map(
