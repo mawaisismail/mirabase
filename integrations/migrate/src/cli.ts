@@ -56,7 +56,7 @@ const USAGE = `Usage:
   mirabase-migrate [<source>] <path>... [--apply | --dry-run] [--yes]
       [--space <id> | --space-per-user] [--space-prefix <p>] [--owner <id>] [--name <id>]
       [--state <file>] [--api-url <url>] [--no-redact-secrets] [--no-provenance] [--no-verify]
-      [--include-history] [--facts] [--bank <id>] [--owner-from-tag <prefix>] [--show <n>] [--json] [--version]
+      [--include-history] [--facts] [--bank <id>] [--owner-from-tag <prefix>] [--show <n>] [--json] [-v | --version]
   ${PULL_USAGE}
   ${UNDO_USAGE}
 
@@ -87,6 +87,7 @@ const SWITCHES = new Set([
   "--help",
   "-h",
   "--version",
+  "-v",
 ]);
 
 class UsageError extends Error {}
@@ -384,9 +385,9 @@ function plan(source: Source, inputs: readonly Input[], options: Parameters<type
 }
 
 async function main(args: readonly string[]): Promise<number> {
-  // A --version right after a value flag is that flag's missing value, not a request for the version.
-  if (args.some((arg, index) => arg === "--version" && !VALUE_FLAGS.has(args[index - 1] ?? ""))) {
-    console.log(version());
+  // A --version or -v right after a value flag is that flag's missing value, not a request for the version.
+  if (args.some((arg, index) => (arg === "--version" || arg === "-v") && !VALUE_FLAGS.has(args[index - 1] ?? ""))) {
+    console.log(`mirabase-migrate ${version()}`);
     return 0;
   }
   if (args[0] === "pull") return pullCommand(args.slice(1));

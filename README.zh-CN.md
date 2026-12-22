@@ -175,7 +175,7 @@ npx @mirabase/migrate mem0 memories.json --apply    # 导入到 MIRABASE_API_KEY
 | ChatGPT、Claude | 账户数据导出 | `npx @mirabase/migrate chatgpt export.zip` | 每段对话及其日期、自定义指令、项目文档 |
 | 其他系统 | JSON Lines | `npx @mirabase/migrate generic export.jsonl` | 记忆、对话和文档 |
 
-来源数据增加后可随时再次运行：新增的记忆和消息会被追加，来源中修改过的记忆（带 ID 的记录）会就地更正，任何内容都不会重复写入。**迁入 Mirabase 后：** 导入的文档和对话成为版本化文件，从中提炼的每条记忆都引用所依据的文件版本和原句，并随文件修改而更新。需要 Node.js 22 或更高版本。[格式、导出步骤与选项](integrations/migrate/) · [文档](https://mirabase.io/developers/integrations)
+来源数据增加后可随时再次运行：新增的记忆和消息会被追加，来源中修改过的记忆（带 ID 的记录）会就地更正，任何内容都不会重复写入。**迁入 Mirabase 后：** 导入的文档和对话成为版本化文件，从中提炼的每条记忆都引用所依据的文件版本和原句，并随文件修改而更新。需要 Node.js 22 或更高版本。[格式、导出步骤与选项](docs/zh-CN/migrate.md) · [文档](https://mirabase.io/developers/integrations)
 
 ### 让 Agent 帮你完成配置
 
@@ -450,6 +450,7 @@ docker compose -f compose.quickstart.yml exec engine node dist/starter/main.js d
   - [许可证](#许可证)
 - **更多**
   - [文档](docs/README.md)
+  - [常见问题](docs/zh-CN/faq.md)
   - [路线图](ROADMAP.md)
   - [工程总览](https://mirabase.io/zh/roadmap/overview)
 
@@ -561,7 +562,7 @@ curl -fsS -X POST "$MIRABASE_API_URL/v2/retrieval/context" \
 | 用 TypeScript、Python 或 curl 完成首次调用 | [docs/quickstart.md](docs/quickstart.md)：写入文件、通过检索找到该文件、得到引用该文件的回答、通过 MCP 接入 Agent |
 | 跟随更完整的演练 | [docs/walkthrough.md](docs/walkthrough.md)：写入文件、安全地编辑、查看历史、在分支上工作、检索、提问 |
 | 部署到自己的基础设施 | [自托管](docs/self-hosting.md) |
-| 从 Mem0、Zep、Letta、Hindsight 等系统迁移 | [一条命令](#migrate)，使用 [@mirabase/migrate](integrations/migrate/)：识别磁盘上的导出文件，保留记忆、对话和文档原文 |
+| 从 Mem0、Zep、Letta、Hindsight 等系统迁移 | [一条命令](#migrate)，使用 [@mirabase/migrate](docs/zh-CN/migrate.md)：识别磁盘上的导出文件，保留记忆、对话和文档原文 |
 | 在 Mirabase Cloud 与自己的服务器之间迁移 | 代码可以原样使用；每个文件的最新版本通过 Space 导出和导入迁移，目标部署用自己的模型从这些文件重建记忆（[迁移范围与留在源部署的内容](docs/editions.md#moving-data-between-deployments)） |
 
 ## 工作原理

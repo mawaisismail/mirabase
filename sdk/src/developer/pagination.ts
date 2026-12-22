@@ -16,9 +16,7 @@ export class Paginator<T> implements AsyncIterable<T> {
       const page = await this.fetchPage(cursor);
       yield page;
       cursor = page.next_cursor;
-      // A cursor the list already gave would read the same pages again, forever.
-      if (cursor !== undefined && seen.has(cursor)) throw repeatedCursor();
-      if (cursor !== undefined) seen.add(cursor);
+      recordCursor(seen, cursor);
     } while (cursor !== undefined);
   }
 
@@ -47,6 +45,13 @@ export class Paginator<T> implements AsyncIterable<T> {
     }
     return items;
   }
+}
+
+/** Stop before following a cursor that would fetch the same page again. */
+export function recordCursor(seen: Set<string>, cursor: string | undefined): void {
+  if (cursor === undefined) return;
+  if (seen.has(cursor)) throw repeatedCursor();
+  seen.add(cursor);
 }
 
 function repeatedCursor(): MirabaseError {

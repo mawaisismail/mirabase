@@ -8,18 +8,34 @@ export const MCP_PROTOCOL_VERSION = "2025-06-18";
 /** Mirabase's MCP tool that creates or replaces a text file in the key's Space (a new version each time). */
 export const MIRABASE_WRITE_TOOL = "mira.files.write";
 
+function isJsonRpcResponse(payload) {
+  return (
+    Boolean(payload) &&
+    typeof payload === "object" &&
+    !Array.isArray(payload) &&
+    Object.hasOwn(payload, "id") &&
+    !Object.hasOwn(payload, "method") &&
+    (Object.hasOwn(payload, "result") || Object.hasOwn(payload, "error"))
+  );
+}
+
 /**
  * Parse a Streamable HTTP MCP response body (JSON or SSE `data:` frames).
+ * When `expectedId` is provided, requires a matching JSON-RPC response with
+ * `result` or `error` (ignoring notifications and server requests) for both
+ * SSE and JSON bodies.
  * @param {string} bodyText
  * @param {string} contentType
+ * @param {number|string|null} [expectedId]
  * @returns {object}
  */
-export function parseMcpResponse(bodyText, contentType = "") {
+export function parseMcpResponse(bodyText, contentType = "", expectedId = null) {
   const trimmed = bodyText.trim();
   if (!trimmed) {
     throw new Error("Empty MCP response body");
   }
-  if (contentType.includes("text/event-stream") || trimmed.startsWith("event:") || trimmed.startsWith("data:")) {
+  const hasExpectedId = expectedId !== null && expectedId !== undefined;
+  if (contentType.toLowerCase().includes("text/event-stream") || trimmed.startsWith("event:") || trimmed.startsWith("data:")) {
     const dataLines = trimmed
       .split(/\r?\n/u)
       .filter((line) => line.startsWith("data:"))
@@ -28,9 +44,44 @@ export function parseMcpResponse(bodyText, contentType = "") {
     if (dataLines.length === 0) {
       throw new Error("SSE response contained no data frames");
     }
-    return JSON.parse(dataLines[dataLines.length - 1]);
+    let matched = null;
+    let lastResponse = null;
+    let lastPayload = null;
+    for (const chunk of dataLines) {
+      const parsed = JSON.parse(chunk);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        lastPayload = parsed;
+        if (isJsonRpcResponse(parsed)) {
+          lastResponse = parsed;
+          if (hasExpectedId && parsed.id === expectedId) {
+            matched = parsed;
+          }
+        }
+      }
+    }
+    if (matched !== null) return matched;
+    if (hasExpectedId) {
+      if (lastResponse !== null) {
+        throw new Error(`SSE response id mismatch: expected ${expectedId}, got ${lastResponse.id}`);
+      }
+      throw new Error(`SSE response missing matching JSON-RPC response for id ${expectedId}`);
+    }
+    if (lastResponse !== null) return lastResponse;
+    if (lastPayload === null) {
+      throw new Error("SSE response contained no JSON-RPC object frames");
+    }
+    return lastPayload;
   }
-  return JSON.parse(trimmed);
+  const parsed = JSON.parse(trimmed);
+  if (hasExpectedId) {
+    if (!isJsonRpcResponse(parsed)) {
+      throw new Error(`JSON response missing matching JSON-RPC response for id ${expectedId}`);
+    }
+    if (parsed.id !== expectedId) {
+      throw new Error(`JSON response id mismatch: expected ${expectedId}, got ${parsed.id}`);
+    }
+  }
+  return parsed;
 }
 
 /**
@@ -59,6 +110,7 @@ export class StreamableMcpClient {
       headers["mcp-session-id"] = this.sessionId;
     }
 
+    const requestId = this.nextId++;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
     try {
@@ -67,7 +119,7 @@ export class StreamableMcpClient {
         headers,
         body: JSON.stringify({
           jsonrpc: "2.0",
-          id: this.nextId++,
+          id: requestId,
           method,
           params,
         }),
@@ -84,7 +136,7 @@ export class StreamableMcpClient {
         throw new Error(`MCP ${method} failed: HTTP ${response.status} ${text.slice(0, 200)}`);
       }
 
-      const payload = parseMcpResponse(text, response.headers.get("content-type") ?? "");
+      const payload = parseMcpResponse(text, response.headers.get("content-type") ?? "", requestId);
       if (payload.error) {
         throw new Error(`MCP ${method} error ${payload.error.code}: ${payload.error.message}`);
       }
@@ -120,10 +172,12 @@ export class StreamableMcpClient {
  */
 export function buildMatchLesson(bots, botName) {
   const list = Array.isArray(bots) ? bots : [];
-  const target = list.find((b) => String(b.name ?? "").toLowerCase() === botName.toLowerCase()) ?? null;
-  const baseline = list.find((b) => String(b.name ?? "").toLowerCase() === "house-starter") ?? null;
-  const rating = target && typeof target.rating === "number" ? target.rating : null;
-  const baselineRating = baseline && typeof baseline.rating === "number" ? baseline.rating : null;
+  const needle = String(botName ?? "").toLowerCase();
+  const handleOf = (row) => String(row?.bot ?? row?.name ?? "").toLowerCase();
+  const target = needle ? list.find((b) => handleOf(b) === needle) ?? null : null;
+  const baseline = list.find((b) => handleOf(b) === "house-starter") ?? null;
+  const rating = target && Number.isFinite(target.rating) ? target.rating : null;
+  const baselineRating = baseline && Number.isFinite(baseline.rating) ? baseline.rating : null;
   const aboveBaseline = rating !== null && baselineRating !== null ? rating > baselineRating : false;
 
   const summary = [

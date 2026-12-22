@@ -228,7 +228,14 @@ func noticeIgnored() {
 		ignore.DefaultsSummary, ignore.SecretsSummary, ignore.FileName)
 }
 
+const unmountUsage = "Usage: mirabase unmount <dir>\n\nUnmount a directory mounted with mirabase mount."
+
 func cmdUnmount(args []string) error {
+	// Only the flags ask for help: <dir> is a path, so "unmount help" unmounts ./help, as "mount help" mounts it.
+	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
+		fmt.Println(unmountUsage)
+		return nil
+	}
 	if len(args) != 1 {
 		return usageError{errors.New("usage: mirabase unmount <dir>")}
 	}
@@ -305,6 +312,9 @@ func cmdDrain(ctx context.Context, args []string) (int, error) {
 	ack := fs.Bool("ack", false, "clear the failure and overwrite records after reporting")
 	setUsage(fs, "Usage: mirabase drain [dir] [--timeout 5m] [--ack]\n\nWait until every local write of <dir> (or of every workspace) is uploaded.\nExit codes: 0 everything uploaded; 1 a write was abandoned or authentication was refused; 2 timed out;\n3 a write made here was overwritten by another machine, or sync kept a conflict copy.")
 	pos := parseFlags(fs, args)
+	if len(pos) > 1 {
+		return 0, usageError{fmt.Errorf("unexpected argument %q\n\nUsage: mirabase drain [dir] [--timeout 5m] [--ack]", pos[1])}
+	}
 	root, err := workspace.StateRoot()
 	if err != nil {
 		return 1, err

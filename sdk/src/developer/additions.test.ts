@@ -463,6 +463,28 @@ describe("search", () => {
 });
 
 describe("pagination", () => {
+  for (const cursors of [["a", "a"], ["a", "b", "a"]]) {
+    test(`tree.snapshot stops on a repeated cursor (${cursors.join(" -> ")})`, async () => {
+      const path = "/v2/spaces/spc_1/tree";
+      for (const next_cursor of cursors) {
+        server.queue("GET", path, { json: { data: [], changes_cursor: "ch1", next_cursor } });
+      }
+      await expect(client({ space: "spc_1" }).tree.snapshot()).rejects.toMatchObject({
+        code: "pagination_cursor_repeated",
+        retryable: false,
+      });
+      expect(server.to("GET", path)).toHaveLength(cursors.length);
+    });
+
+    test(`usage stops on a repeated cursor (${cursors.join(" -> ")})`, async () => {
+      for (const next_cursor of cursors) {
+        server.queue("GET", "/v2/usage", { json: { data: [], next_cursor } });
+      }
+      await expect(client().usage()).rejects.toMatchObject({ code: "pagination_cursor_repeated", retryable: false });
+      expect(server.to("GET", "/v2/usage")).toHaveLength(cursors.length);
+    });
+  }
+
   test("a next_cursor the list already gave stops the walk with an error instead of looping", async () => {
     server.route("GET", "/v2/entries", { json: { data: [{ id: "ent_1" }], next_cursor: "cur_1" } });
     const error = await client().entries.list().toArray().catch((caught: unknown) => caught);
