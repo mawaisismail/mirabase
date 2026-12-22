@@ -176,6 +176,12 @@ jobs:
         env:
           UV_LOCKED: "1" # a uv.lock that no longer matches its pyproject.toml fails instead of being resolved again
         run: pnpm test:python && pnpm lint:python
+      - name: Test the Dify plugin on its runtime Python
+        working-directory: integrations/dify
+        run: |
+          uv run --python 3.12 --locked ruff check .
+          uv run --python 3.12 --locked ruff format --check .
+          uv run --python 3.12 --locked pytest -q
 
   # The examples install the integrations the way a user would: the SDK packed from this checkout and the built
   # integration packages (examples/scripts/setup.mjs). examples/pnpm-lock.yaml is not committed (.gitignore), so their

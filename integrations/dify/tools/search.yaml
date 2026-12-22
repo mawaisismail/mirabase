@@ -1,0 +1,43 @@
+identity:
+  name: search
+  author: mirabase
+  label: {en_US: "Search files", zh_Hans: "搜索文件"}
+description:
+  human: {en_US: "Find passages with file paths and version IDs.", zh_Hans: "检索带文件路径和版本 ID 的段落。"}
+  llm: Find passages with file paths and version IDs.
+parameters:
+  - name: query
+    type: string
+    required: true
+    label: {en_US: "Query", zh_Hans: "查询"}
+    human_description: {en_US: "What to look for, in natural language.", zh_Hans: "用自然语言描述要查找的内容。"}
+    llm_description: What to look for, in natural language.
+    form: llm
+  - name: limit
+    type: number
+    required: false
+    label: {en_US: "Result limit", zh_Hans: "结果数量"}
+    human_description: {en_US: "Return 1 to 10 results. Defaults to 10.", zh_Hans: "返回 1 至 10 条结果，默认 10 条。"}
+    llm_description: Return 1 to 10 results. Defaults to 10.
+    form: llm
+  - name: path
+    type: string
+    required: false
+    label: {en_US: "Path", zh_Hans: "路径"}
+    human_description: {en_US: "Absolute file or folder path, for example /notes.", zh_Hans: "文件或文件夹的绝对路径，例如 /notes。"}
+    llm_description: Absolute file or folder path, for example /notes.
+    form: llm
+  - name: space
+    type: string
+    required: false
+    label: {en_US: "Space", zh_Hans: "空间"}
+    human_description: {en_US: "Space ID. Leave blank for the default Space.", zh_Hans: "空间 ID。留空时使用默认空间。"}
+    form: form
+output_schema:
+  type: object
+  properties:
+    result: {type: object}
+    citations: {type: array, items: {type: object}}
+extra:
+  python:
+    source: tools/search.py

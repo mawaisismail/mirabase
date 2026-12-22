@@ -1,0 +1,19 @@
+[project]
+name = "mirabase-dify"
+version = "0.0.1"
+requires-python = ">=3.12,<3.13"
+dependencies = ["dify-plugin==0.11.1", "mirabase==0.11.8"]
+
+[dependency-groups]
+dev = ["pytest>=8,<10", "ruff>=0.14,<0.18"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "../../sdk-python/tests"]
+
+[tool.ruff]
+line-length = 120
+exclude = ["_shared.py"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

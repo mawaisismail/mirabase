@@ -6,8 +6,18 @@ body:
       description: A sentence or two, and a link if it is public.
     validations:
       required: true
+  - type: input
+    id: who
+    attributes:
+      label: Who uses it
+      description: Just you, a team, or your product's users.
   - type: textarea
     id: how
     attributes:
       label: How it uses Mirabase
       description: SDK, MCP, an integration, a deployment; anything that would help someone do the same.
+  - type: textarea
+    id: friction
+    attributes:
+      label: What got in the way
+      description: A missing feature, a confusing page, something slow. We open an issue for it and link it here.

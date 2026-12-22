@@ -187,6 +187,8 @@ export type SpaceMapOptions = {
   readonly accountH?: number
   /** Space boxes drawn before the rest fold into one box; `Infinity` draws them all. */
   readonly maxSpaces?: number
+  /** Draw the "All Spaces" box although none of the agents drawn is granted every Space: one that is not drawn is. */
+  readonly everySpace?: boolean
 }
 
 /**
@@ -210,7 +212,7 @@ export function layoutSpaceMap(
   const max = Math.max(1, options.maxSpaces ?? MAX_SPACE_NODES)
   const used = new Set<string>()
   for (const agent of active) if (agent.spaces !== "all") agent.spaces.forEach((id) => used.add(id))
-  const everySpace = active.some((agent) => agent.spaces === "all")
+  const everySpace = options.everySpace === true || active.some((agent) => agent.spaces === "all")
   // Keep the Spaces that have agents first when some must fold, otherwise the account's own order.
   const known = new Set(spaces)
   const ordered = spaces.length > max ? [...spaces.filter((id) => used.has(id)), ...spaces.filter((id) => !used.has(id))] : [...spaces]

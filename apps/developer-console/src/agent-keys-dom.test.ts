@@ -240,10 +240,10 @@ test("disconnect revokes the key and removes the memberships; the one that faile
   assert.match(alert, /Some changes were not applied/u)
   assert.match(alert, /Remove from Research: This Space is busy/u)
   assert.equal(agentNode(host), null, "a revoked agent is not drawn in the diagram")
-  const revealed = [...host.querySelectorAll(".ag-revoked button")].find((item) => /Show 1 revoked agent/u.test(item.textContent ?? ""))
+  const revealed = [...host.querySelectorAll(".ag-revoked button")].find((item) => /Show 1 revoked or expired agent/u.test(item.textContent ?? ""))
   assert.ok(revealed, "the revoked agent is behind one link")
   await click(revealed)
-  assert.match(host.querySelector('table[aria-label="Revoked agents"]')?.textContent ?? "", /coder\s*API key/u)
+  assert.match(host.querySelector('table[aria-label="Revoked and expired agents"]')?.textContent ?? "", /coder\s*API key/u)
 })
 
 test("Chinese: the page and the section are named", async () => {

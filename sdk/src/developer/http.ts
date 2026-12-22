@@ -581,13 +581,15 @@ export class HttpClient {
       authorization: `Bearer ${this.#apiKey}`,
       accept: operation.responseKind === "json" ? "application/json" : "*/*",
     };
+    // Neither source of caller headers can replace the key: the generated types leave Authorization out, but a
+    // JavaScript caller or a cast can still pass it.
     for (const [name, value] of Object.entries(input.headers ?? {})) {
-      if (value !== undefined) headers[name.toLowerCase()] = String(value);
+      if (value === undefined || isAuthorization(name)) continue;
+      headers[name.toLowerCase()] = String(value);
     }
     for (const [name, value] of Object.entries(options?.headers ?? {})) {
-      const lower = name.trim().toLowerCase();
-      if (lower === "authorization") continue;
-      headers[lower] = value;
+      if (isAuthorization(name)) continue;
+      headers[name.trim().toLowerCase()] = value;
     }
     if (operation.bodyKind === "json") headers["content-type"] = "application/json";
     if (operation.bodyKind === "bytes" && input.contentType !== undefined) {
@@ -649,6 +651,10 @@ export class HttpClient {
       }
     }
   }
+}
+
+function isAuthorization(name: string): boolean {
+  return name.trim().toLowerCase() === "authorization";
 }
 
 function shouldRetry(error: MirabaseError, repeatable: boolean): boolean {

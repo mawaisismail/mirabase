@@ -2076,7 +2076,7 @@ a.kn-stat { text-decoration: none; }
 .ag-howto { margin: 0; }
 .ag-by-space tr.ag-group th {
   padding: 16px 12px 6px; border-bottom: 1px dashed var(--line-strong); font: 500 0.6875rem/1.5 var(--mono);
-  letter-spacing: 0.02em; text-align: left; text-transform: uppercase;
+  letter-spacing: 0.02em; text-align: left; text-transform: uppercase; white-space: normal; overflow-wrap: anywhere;
 }
 .ag-by-space tbody:first-of-type tr.ag-group th { padding-top: 10px; }
 .ag-twin { white-space: nowrap; }

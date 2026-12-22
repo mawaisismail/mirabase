@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import math
 import unittest
+from typing import Any
 
 from fake_server import FakeServer
 from mirabase import Mirabase, RequestOptions
+from mirabase._generated.operations import OPERATIONS
 from mirabase._http import Paginator, error_from_body
 
 
@@ -42,6 +44,7 @@ class HttpEdgeCasesTest(unittest.TestCase):
                     "authorization": "Bearer stolen-lower",
                     "Authorization ": "Bearer stolen-padded",
                     "Authorization\t": "Bearer stolen-tab",
+                    b"Authorization": "Bearer stolen-bytes",  # type: ignore[dict-item]
                     "X-Trace": "1",
                 }
             )
@@ -49,6 +52,29 @@ class HttpEdgeCasesTest(unittest.TestCase):
         req = self.server.to("GET", "/v2/whoami")[0]
         self.assertEqual(req.headers.get_all("Authorization"), ["Bearer mb_live_secret"])
         self.assertEqual(req.headers.get("X-Trace"), "1")
+
+    def test_operation_input_headers_cannot_replace_authorization(self) -> None:
+        self.server.route("GET", "/v2/whoami", {"status": 200, "json": {"tenant_id": "ten_1"}})
+        client = self.client()
+        self.addCleanup(client.close)
+
+        names: list[Any] = ["Authorization", "authorization", "AUTHORIZATION", " Authorization", "Authorization\t"]
+        # Outside the annotated types, but http.client sends a bytes name as is.
+        names.append(b"Authorization")
+        for name in names:
+            with self.subTest(name=name):
+                # A fresh record per name, so each subtest passes or fails on its own.
+                self.server.requests.clear()
+                client.http.send(
+                    OPERATIONS["Identity_whoami"],
+                    path_params={},
+                    query={},
+                    headers={name: "Bearer stolen", "X-Trace": "1"},
+                )
+                sent = self.server.to("GET", "/v2/whoami")
+                self.assertEqual(len(sent), 1)
+                self.assertEqual(sent[-1].headers.get_all("Authorization"), ["Bearer mb_live_secret"])
+                self.assertEqual(sent[-1].headers.get("X-Trace"), "1")
 
     def test_bytes_upload_and_case_differing_headers_are_not_duplicated(self) -> None:
         self.server.route(

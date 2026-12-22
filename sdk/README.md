@@ -90,7 +90,8 @@ on a slow local model: read `status` every time. A server you run gets more time
 `MIRABASE_DEVELOPER_ANSWER_DEADLINE_MS` ([API, what a search returns](../docs/api.md#what-a-search-returns-and-what-an-answer-can-be)).
 
 Every operation of the API is also available as a typed method on `mb.raw`. `mb.raw` is not pinned: it sends what
-you pass.
+you pass, except an `Authorization` header, which is dropped so the client's own key is always sent. To act with
+another key, create a second client with that key.
 
 `baseUrl` defaults to the `MIRABASE_API_URL` environment variable (an empty value counts as unset), then to
 `https://api.mirabase.io`.

@@ -8,7 +8,8 @@
  * - `GET /v2/spaces/{id}/members`, `PUT` and `DELETE /v2/spaces/{id}/members/{principal}`: `knowledge:manage` and the
  *   Space's owner for the writes.
  * - `GET /v2/api-keys`: the same list the Keys page reads, typed with `principal_id` and `created_by`.
- * - `GET /v2/request-logs?key_id=…&limit=1`: the last request of a key, for the client it named.
+ * - `GET /v2/request-logs?key_id=…&limit=1`: the last request of a key, for the client it named. With `client=mcp`, the
+ *   last request an agent made with it (`lastAgentRequest`).
  * - `POST /v2/principals`: a tenant admin key adds a person or an agent. The body says `grant_capabilities`, never
  *   `capabilities`: the engine reads that key in a body as an identity override and refuses it.
  * - Proposals (`GET /v2/spaces/{id}/proposals`, `GET /v2/proposals/{id}`, `…/diff`, `POST /v2/proposals/{id}/approve`
@@ -55,6 +56,14 @@ export type LastRequest = {
   readonly client_name?: string
   readonly client_version?: string
 }
+
+/**
+ * The one client kind of the request log that shows an agent at work: the engine records `mcp` for a request that came
+ * through its MCP endpoint, which is how an agent host (Claude Code, Codex, Cursor, …) uses a key, and `console` for the
+ * console's own. Every other kind is read from the `User-Agent` (an SDK, the CLI, curl, a browser, …) and says which
+ * library sent the request, not whether an agent or a program of one's own did.
+ */
+export const AGENT_CLIENT = "mcp"
 
 /** The role the engine gives the principal the root key belongs to. The console calls it Owner. */
 export const TENANT_ADMIN_ROLE = "tenant_admin"
@@ -199,5 +208,8 @@ export function createAccessApi(api: Pick<Api, "baseUrl" | "fetch">) {
     /** The newest request made with the key, or `undefined` when it has made none (or logs are not readable here). */
     lastRequest: async (keyId: string): Promise<LastRequest | undefined> =>
       (await json<Page<LastRequest>>(`/v2/request-logs?key_id=${encodeURIComponent(keyId)}&limit=1`)).data[0],
+    /** The newest request an agent made with the key (`AGENT_CLIENT`) that the log still holds, or `undefined`. */
+    lastAgentRequest: async (keyId: string): Promise<LastRequest | undefined> =>
+      (await json<Page<LastRequest>>(`/v2/request-logs?key_id=${encodeURIComponent(keyId)}&client=${AGENT_CLIENT}&limit=1`)).data[0],
   }
 }

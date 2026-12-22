@@ -17,7 +17,7 @@ export const COPIES = [
     "python/_shared/_shared.py",
     ["langchain", "llamaindex", "openai-agents", "crewai", "langgraph", "google-adk"].map(
       (p) => `python/${p}/src/mirabase_${p.replace("-", "_")}/_shared.py`,
-    ),
+    ).concat("dify/_shared.py"),
   ],
 ];
 

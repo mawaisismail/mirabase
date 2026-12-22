@@ -530,14 +530,14 @@ class HttpClient:
             "Accept": "application/json" if operation["response_kind"] == "json" else "*/*",
             "User-Agent": USER_AGENT,
         }
+        # Neither source of caller headers can replace the key, whatever its case or surrounding whitespace.
         for name, value in headers.items():
-            if value is not None:
+            if value is not None and not _is_authorization(name):
                 _set_header(merged, name, str(value))
         if options is not None:
             for name, value in options.headers.items():
-                if name.strip().lower() == "authorization":
-                    continue
-                _set_header(merged, name, value)
+                if not _is_authorization(name):
+                    _set_header(merged, name, value)
         if operation["body_kind"] == "json":
             _set_header(merged, "Content-Type", "application/json")
         if operation["body_kind"] == "bytes":
@@ -681,6 +681,12 @@ class HttpClient:
                     raise
                 self.sleep(backoff(count) if retry_after is None else retry_after)
                 count += 1
+
+
+def _is_authorization(name: str | bytes) -> bool:
+    # http.client also accepts a header name as bytes, which would otherwise slip past as a second Authorization field.
+    text = name.decode("latin-1") if isinstance(name, bytes) else name
+    return text.strip().lower() == "authorization"
 
 
 def _set_header(merged: dict[str, str], name: str, value: str) -> None:

@@ -3,11 +3,12 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 
-import { createAccessApi, isRefused, type AccessKey, type Principal, type SpaceMember } from "./access-api.ts"
+import { createAccessApi, isRefused, type AccessKey, type LastRequest, type Principal, type SpaceMember } from "./access-api.ts"
 import {
   accessOf, addSpaceStep, agentKeyName, agentKeyParts, agentOfConnection, agentOfKeyAgent, allowWritesPlan, buildAgents, canAllowWrites,
   disconnectPlan, finishAgents, groupBoxes, groupBySpace, keyAgentName, keysLimitSpaces, needsWriteKey, newKeyBase, olderConnections,
-  readAgents, readOnlyPlan, reviewPlan, runSteps, sortConnections, writeSummary, type Agent, type ConnectedAgent,
+  otherKeys, readAgents, readOnlyPlan, reviewPlan, runSteps, sortConnections, writeSummary, type Agent, type AgentsInput,
+  type ConnectedAgent,
 } from "./agents-model.ts"
 import type { McpConnection, Space } from "./api.ts"
 
@@ -273,6 +274,110 @@ test("where principals cannot be read, the keys of people (the session's own, te
   assert.deepEqual(buildAgents({ ...input, people: new Set(["prn_owner", "prn_b"]) }).map((agent) => agent.id), ["key:key_1", "key:key_2"])
 })
 
+/** People's keys and what the request log holds for each, newest first, answered as the engine does (`client`, `limit`). */
+function peopleEngine(input: {
+  readonly keys: readonly AccessKey[]
+  readonly logs: Readonly<Record<string, readonly LastRequest[]>>
+  readonly principals?: readonly Principal[]
+  readonly logFails?: (keyId: string) => boolean
+}) {
+  const asked: string[] = []
+  const refused = (status: number) => Response.json({ error: { code: "refused", message: "refused" } }, { status })
+  const fetch = async (address: RequestInfo | URL): Promise<Response> => {
+    const url = new URL(String(address))
+    if (url.pathname === "/v2/principals") return input.principals === undefined ? refused(403) : Response.json({ data: input.principals })
+    if (url.pathname === "/v2/api-keys") return Response.json({ data: input.keys })
+    if (url.pathname === "/v2/request-logs") {
+      const id = url.searchParams.get("key_id") ?? ""
+      const client = url.searchParams.get("client")
+      asked.push(`${id}${client === null ? "" : ` ${client}`}`)
+      if (input.logFails?.(id) === true) return refused(503)
+      return Response.json({ data: (input.logs[id] ?? []).filter((log) => client === null || log.client === client).slice(0, 1), retention_days: 14 })
+    }
+    return Response.json({ data: [] })
+  }
+  return { asked, api: createAccessApi({ baseUrl: "https://api.test", fetch }) }
+}
+const used = { last_used_at: "2026-12-20T08:00:00Z" }
+const PEOPLE = new Set(["prn_owner", "prn_member"])
+
+test("a person's own key is an agent once an agent used it, whatever its name and whatever used it since", async () => {
+  const { api, asked } = peopleEngine({
+    keys: [
+      key("key_mcp", "prn_owner", { name: "my laptop", ...used }),
+      key("key_both", "prn_member", { name: "shared", last_used_at: "2026-12-21T08:00:00Z" }),
+    ],
+    logs: {
+      key_mcp: [{ created_at: "2026-12-20T08:00:00Z", client: "mcp", client_name: "claude-code", client_version: "2.1.0" }],
+      key_both: [{ created_at: "2026-12-21T08:00:00Z", client: "curl" }, { created_at: "2026-12-19T08:00:00Z", client: "mcp", client_name: "cursor" }],
+    },
+  })
+  const read = { ...await readAgents(api, SPACES, { isRefused }), people: PEOPLE }
+  const agents = new Map(buildAgents(read).map((agent) => [agent.id, agent]))
+  assert.deepEqual([...agents.keys()].toSorted(), ["key:key_both", "key:key_mcp"])
+  assert.deepEqual(agents.get("key:key_mcp")?.client, { label: "claude-code", version: "2.1.0" })
+  assert.equal(agents.get("key:key_mcp")?.personal, true)
+  assert.deepEqual(agents.get("key:key_both")?.client, { label: "cursor" }, "the agent, not curl")
+  assert.equal(agents.get("key:key_both")?.last_used_at, "2026-12-19T08:00:00Z", "the agent's last use, not the key's")
+  assert.equal(agentOfKeyAgent(agents.get("key:key_mcp")!).client, "claude-code")
+  assert.deepEqual(otherKeys(read), [])
+  assert.deepEqual(asked.toSorted(), ["key_both", "key_both mcp", "key_mcp"], "a second read only where the newest request is not an agent's")
+})
+
+test("no other client makes a person's key an agent: an SDK, the CLI or curl may be the person's own program", async () => {
+  const clients = ["sdk-typescript", "sdk-python", "cli", "console", "curl", "browser", "postman", "python", "node", "go", "other", "unknown"]
+  const { api } = peopleEngine({
+    keys: clients.map((client) => key(`key_${client}`, "prn_owner", used)),
+    logs: Object.fromEntries(clients.map((client) => [`key_${client}`, [{ created_at: "2026-12-20T08:00:00Z", client }]])),
+  })
+  const read = { ...await readAgents(api, SPACES, { isRefused }), people: PEOPLE }
+  assert.deepEqual(buildAgents(read), [])
+  const others = otherKeys(read)
+  assert.deepEqual(others.map((item) => item.client?.label).toSorted(), clients.toSorted())
+  assert.ok(others.every((item) => item.agentUse === "none"))
+})
+
+test("a revoked, expired or never used key of a person is no agent, even with an agent's request on record", async () => {
+  const log: readonly LastRequest[] = [{ created_at: "2026-12-10T08:00:00Z", client: "mcp", client_name: "cursor" }]
+  const { api, asked } = peopleEngine({
+    keys: [
+      key("key_revoked", "prn_owner", { ...used, revoked_at: "2026-12-21T00:00:00Z" }),
+      key("key_expired", "prn_owner", { ...used, expires_at: "2020-01-01T00:00:00Z" }),
+      key("key_unused", "prn_owner", {}),
+      key("key_oauth", "prn_owner", { ...used, prefix: "mcp_oauth_ab" }),
+    ],
+    logs: { key_revoked: log, key_expired: log, key_unused: log, key_oauth: log },
+  })
+  const read = { ...await readAgents(api, SPACES, { isRefused }), people: PEOPLE }
+  assert.deepEqual(buildAgents(read), [])
+  assert.deepEqual(otherKeys(read).map((item) => [item.id, item.agentUse]), [["key_unused", "none"]], "only a key that works is worth telling apart")
+  assert.ok(!asked.includes("key_unused") && !asked.includes("key_oauth"))
+  assert.deepEqual(buildAgents({ ...read, agentRequests: new Map([["key_revoked", log[0]!], ["key_expired", log[0]!]]) }), [])
+})
+
+test("a key whose requests could not be read, or beyond the lookup limit, is not checked: neither an agent nor cleared", async () => {
+  const many = Array.from({ length: 41 }, (_, index) => key(`key_${String(index).padStart(2, "0")}`, "prn_owner", { last_used_at: `2026-12-20T08:00:${String(59 - index)}Z` }))
+  const revoked = key("key_gone", "prn_owner", { last_used_at: "2026-12-21T00:00:00Z", revoked_at: "2026-12-21T01:00:00Z" })
+  const { api, asked } = peopleEngine({ keys: [...many, revoked], logs: {}, logFails: (id) => id === "key_03" })
+  const read = { ...await readAgents(api, SPACES, { isRefused }), people: PEOPLE }
+  assert.deepEqual(buildAgents(read), [])
+  assert.deepEqual(otherKeys(read).filter((item) => item.agentUse === "unchecked").map((item) => item.id), ["key_03", "key_40"])
+  assert.ok(!asked.includes("key_gone"), "a revoked key does not take the place of one that works")
+})
+
+test("where principals are read, a person's key an agent used is listed too, within the person's own capabilities", async () => {
+  const { api } = peopleEngine({
+    principals: [{ ...PRINCIPALS[0]!, capabilities: ["knowledge:read"] }],
+    keys: [key("key_mcp", "prn_owner", { name: "my laptop", ...used }), key("key_curl", "prn_owner", used)],
+    logs: { key_mcp: [{ created_at: "2026-12-20T08:00:00Z", client: "mcp" }], key_curl: [{ created_at: "2026-12-20T08:00:00Z", client: "curl" }] },
+  })
+  const read = await readAgents(api, SPACES, { isRefused })
+  const [agent, ...rest] = buildAgents(read)
+  assert.equal(rest.length, 0)
+  assert.deepEqual([agent?.id, agent?.personal, agent?.writes, agent?.keys[0]?.capabilities], ["key:key_mcp", true, false, ["knowledge:read"]])
+  assert.deepEqual(otherKeys(read).map((item) => item.id), ["key_curl"])
+})
+
 test("a tenant admin agent whose keys list Spaces reaches them without a membership: no mismatch is marked", () => {
   const admin: Principal = { ...PRINCIPALS[1]!, id: "prn_t", roles: ["tenant_admin"] }
   const [agent] = buildAgents({
@@ -423,7 +528,7 @@ test("finishAgents: two active agents of one name are twins, whatever the case; 
     agent("mcp:old", { created_at: "2026-12-11T00:00:00Z", last_used_at: "2026-12-11T10:00:00Z" }),
     agent("mcp:new", { name: "cursor", created_at: "2026-12-16T00:00:00Z" }),
     agent("key:x", { kind: "key", name: "Claude Code", last_used_at: "2026-12-17T00:00:00Z" }),
-    agent("mcp:gone", { status: "revoked", access: "revoked", revoked_at: "2026-12-10T00:00:00Z" }),
+    agent("mcp:gone", { status: "revoked", access: "revoked", ended_at: "2026-12-10T00:00:00Z" }),
   ])
   assert.deepEqual(out.map((item) => item.id), ["key:x", "mcp:old", "mcp:new", "mcp:gone"])
   assert.deepEqual(out.map((item) => item.twin), [false, true, true, false], "a revoked agent of the same name does not make a twin")
@@ -458,4 +563,190 @@ test("a key Connect an agent issued is shown by its client's name; any other key
   assert.equal(keyAgentName("Agent · claude-code · 2026-12-18 (2)", "en"), "Claude Code (2)")
   assert.equal(keyAgentName("Agent · unknown-tool · 2026-12-18", "en"), "Agent · unknown-tool · 2026-12-18")
   assert.equal(keyAgentName("coder", "zh"), "coder")
+})
+
+/** An agent key of the hosted "Connect an agent" (`POST /v2/agent-keys`), read by a console session: no principals. */
+function hostedAgent(input: {
+  readonly capabilities: AccessKey["capabilities"]
+  readonly spaces?: readonly string[]
+  readonly members: Readonly<Record<string, SpaceMember["write_mode"] | "viewer" | "owner">>
+}): ConnectedAgent {
+  const members = new Map<string, readonly SpaceMember[]>(Object.entries(input.members).map(([id, how]) => [id, [
+    how === "viewer" || how === "owner" ? { principal_id: "prn_x", role: how, write_mode: "proposal" } : { principal_id: "prn_x", role: "editor", write_mode: how },
+  ]]))
+  const [built] = buildAgents({
+    principals: undefined, spaces: SPACES, members, lastRequests: new Map(), people: new Set(["prn_owner"]),
+    keys: [key("key_x", "prn_x", { capabilities: input.capabilities, ...(input.spaces === undefined ? {} : { allowed_space_ids: input.spaces }) })],
+  })
+  return agentOfKeyAgent(built!, members, "prn_owner")
+}
+
+test("where principals cannot be read, an agent whose every write is a proposal is under review; any direct change ends that", () => {
+  // What the connect form's "Writes need review" grants: memory:candidate too, since a proposed memory waits as well.
+  const granted = ["knowledge:read", "knowledge:write", "memory:candidate"] as const
+  const two = ["col_a", "col_b"]
+  assert.equal(hostedAgent({ capabilities: granted, spaces: ["col_a"], members: { col_a: "proposal" } }).access, "review")
+  assert.equal(hostedAgent({ capabilities: granted, spaces: two, members: { col_a: "proposal", col_b: "viewer" } }).access, "review")
+  assert.equal(hostedAgent({ capabilities: granted, spaces: two, members: { col_a: "proposal", col_b: "direct" } }).access, "read_write")
+  assert.equal(hostedAgent({ capabilities: granted, spaces: two, members: { col_a: "proposal", col_b: "owner" } }).access, "read_write")
+  assert.equal(hostedAgent({ capabilities: granted, spaces: two, members: { col_a: "proposal" } }).access, "read_write", "an unread membership is not called reviewed")
+  assert.equal(hostedAgent({ capabilities: granted, members: { col_a: "proposal" } }).access, "read_write", "no list of Spaces")
+  assert.equal(hostedAgent({ capabilities: [...granted, "memory:confirm"], spaces: ["col_a"], members: { col_a: "proposal" } }).access, "read_write")
+  assert.equal(hostedAgent({ capabilities: ["knowledge:read"], spaces: ["col_a"], members: { col_a: "proposal" } }).access, "read_only")
+})
+
+test("where principals are read, an agent that proposes files and memories is under review too", () => {
+  const capabilities = ["knowledge:read", "knowledge:write", "memory:candidate"] as const
+  const input = {
+    principals: [{ ...PRINCIPALS[1]!, capabilities }], spaces: SPACES, lastRequests: new Map(), members: new Map(Object.entries(MEMBERS)),
+    keys: [key("key_r", "prn_a", { capabilities, allowed_space_ids: ["col_a"] })],
+  }
+  assert.equal(buildAgents(input)[0]?.review, true)
+})
+
+test("one's own key without a Space limit reaches All Spaces once; another person's reaches that person's Spaces", () => {
+  const spaces = Array.from({ length: 12 }, (_, index) => space(`col_${String(index)}`, `Space ${String(index)}`))
+  const owner: SpaceMember = { principal_id: "prn_owner", role: "owner", write_mode: "direct" }
+  const members = new Map(spaces.map((item, index) => [item.id, index < 2 ? [owner, { ...owner, principal_id: "prn_chen", role: "editor" as const }] : [owner]]))
+  const request: LastRequest = { created_at: "2026-12-20T08:00:00Z", client: "mcp", client_name: "claude-code" }
+  const agents = buildAgents({
+    principals: undefined, spaces, members, lastRequests: new Map(), people: new Set(["prn_owner", "prn_chen"]),
+    keys: [key("key_own", "prn_owner", {}), key("key_theirs", "prn_chen", {})],
+    agentRequests: new Map([["key_own", request], ["key_theirs", request]]),
+  }).map((item) => agentOfKeyAgent(item, members, "prn_owner"))
+  assert.deepEqual(new Map(agents.map((item) => [item.id, item.reach])), new Map<string, unknown>([["key:key:key_own", "all"], ["key:key:key_theirs", ["col_0", "col_1"]]]))
+  assert.deepEqual(groupBySpace(agents, spaces).groups.map((group) => [group.id, group.agents.length]), [["all", 1], ["col_0", 1], ["col_1", 1]])
+})
+
+test("an agent whose key expired is no active agent, and is not called revoked", () => {
+  const ended = key("key_x", "prn_x", { allowed_space_ids: ["col_a"], expires_at: "2026-01-01T00:00:00Z" })
+  const hosted = { principals: undefined, spaces: SPACES, members: new Map(), lastRequests: new Map(), people: new Set(["prn_owner"]), keys: [ended] }
+  const [one] = finishAgents(buildAgents(hosted).map((item) => agentOfKeyAgent(item)))
+  assert.deepEqual([one?.status, one?.access, one?.ended_at], ["expired", "expired", "2026-01-01T00:00:00Z"])
+  assert.deepEqual(groupBySpace([one!], SPACES).groups, [])
+  const principals = [{ ...PRINCIPALS[1]!, id: "prn_x" }]
+  const status = (keys: readonly AccessKey[]) => buildAgents({ ...hosted, principals, keys })[0]?.status
+  assert.equal(status([ended]), "expired")
+  assert.equal(status([ended, key("key_y", "prn_x", {})]), "active", "another key of the agent still works")
+  assert.equal(status([{ ...ended, revoked_at: "2025-12-31T00:00:00Z" }]), "revoked")
+})
+
+// ---- Never shown as safer than it is ----
+
+const MODES = { col_a: "proposal" } as const
+/** One key of `principal`, editor in write mode `proposal` in Product: what the engine writes for a person's membership too. */
+function personKey(principal: string, extra: Partial<AccessKey>, input: Partial<AgentsInput>): Agent {
+  const members = new Map<string, readonly SpaceMember[]>([["col_a", [{ principal_id: principal, role: "editor", write_mode: "proposal" }]]])
+  const request = { created_at: "2026-12-20T08:00:00Z", client: "mcp", client_name: "codex-mcp-client" }
+  const [built] = buildAgents({
+    principals: undefined, spaces: SPACES, members, lastRequests: new Map(), agentRequests: new Map([["key_x", request]]),
+    keys: [key("key_x", principal, { capabilities: ["knowledge:read", "knowledge:write"], allowed_space_ids: ["col_a"], last_used_at: request.created_at, ...extra })],
+    ...input,
+  })
+  assert.ok(built)
+  return built
+}
+const modeOf = (agent: Agent) => (agent.spaces === "all" ? undefined : agent.spaces[0]?.write_mode)
+
+test("a person's key is never under review: the write mode of a person's membership is not applied", () => {
+  const people = new Set(["prn_owner", "prn_member"])
+  for (const [label, agent] of [
+    ["a teammate's key", personKey("prn_member", {}, { people, self: "prn_owner" })],
+    ["an Admin's own key Connect an agent issued", personKey("prn_admin", { name: "Agent · cursor · 2026-12-18" }, { people: new Set([...people, "prn_admin"]), self: "prn_admin" })],
+    ["the same key, the list of people not read", personKey("prn_admin", { name: "Agent · cursor · 2026-12-18" }, { self: "prn_admin" })],
+    ["a person's key where principals are read", personKey("prn_bob", {}, { principals: [{ id: "prn_bob", kind: "human", roles: ["member"], capabilities: ["knowledge:read", "knowledge:write"], created_at: "2026-12-01T00:00:00Z" }] })],
+  ] as const) {
+    assert.equal(agentOfKeyAgent(agent).access, "read_write", label)
+    assert.equal(modeOf(agent), "direct", label)
+  }
+})
+
+test("a key whose principal may be a person is not called reviewed, and its write mode is left out", () => {
+  const unknown = personKey("prn_x", {}, { self: "prn_owner" })
+  assert.equal(agentOfKeyAgent(unknown).access, "read_write")
+  assert.equal(modeOf(unknown), undefined)
+  const known = personKey("prn_x", {}, { people: new Set(["prn_owner"]), self: "prn_owner" })
+  assert.equal(agentOfKeyAgent(known).access, "review")
+  assert.equal(modeOf(known), "proposal")
+})
+
+test("where principals are read, a Space that was not read ends \"read-only\" and \"review\"", () => {
+  const capabilities = ["knowledge:read", "knowledge:write"] as const
+  const access = (spaces: readonly string[] | undefined, modes: Readonly<Record<string, "proposal" | "viewer">>, granted: AccessKey["capabilities"] = capabilities) => {
+    const [built] = buildAgents({
+      principals: [{ id: "prn_x", kind: "agent", roles: ["agent"], capabilities: granted, created_at: "2026-12-01T00:00:00Z" }], spaces: SPACES, lastRequests: new Map(),
+      members: new Map(Object.entries(modes).map(([id, how]) => [id, [{ principal_id: "prn_x", role: how === "viewer" ? "viewer" : "editor", write_mode: "proposal" }]] as const)),
+      keys: [key("key_x", "prn_x", { capabilities: granted, ...(spaces === undefined ? {} : { allowed_space_ids: spaces }) })],
+    })
+    return agentOfKeyAgent(built!)
+  }
+  const both = ["col_a", "col_b"]
+  assert.equal(access(["col_a"], {}).access, "read_write", "its only Space was not read")
+  assert.equal(access(both, MODES).access, "read_write", "one proposal, one not read")
+  assert.equal(access(both, { col_a: "viewer" }).access, "read_write", "one viewer, one not read")
+  assert.equal(access(undefined, {}).access, "read_write", "no Space limit, nothing read")
+  assert.equal(access(undefined, MODES).access, "read_write", "no Space limit, one not read")
+  assert.equal(access(both, {}, ["knowledge:read"]).access, "read_only", "a key without a write capability writes nowhere")
+  assert.equal(access(["col_a"], MODES).access, "review", "every Space it reaches was read")
+  assert.equal(access(["col_a"], { col_a: "viewer" }).access, "read_only")
+  const unread = access(undefined, {})
+  assert.deepEqual(groupBySpace([unread], SPACES).groups.map((group) => group.kind), ["unread"], "not listed as an agent without Spaces")
+})
+
+test("a principal that is not on the team list is not called an agent once a key of it was issued with an API key", () => {
+  const input = { people: new Set(["prn_owner"]), self: "prn_owner" }
+  const access = (agent: Agent) => [agentOfKeyAgent(agent).access, modeOf(agent)]
+  assert.deepEqual(access(personKey("prn_user", {}, input)), ["review", "proposal"], "issued in the console: an agent's")
+  assert.deepEqual(access(personKey("prn_user", { issued_by_key_id: "key_root" }, input)), ["read_write", undefined], "it may be a person added over the API")
+  const request = { created_at: "2026-12-20T08:00:00Z", client: "mcp" }
+  const rotated = buildAgents({
+    ...input, principals: undefined, spaces: SPACES, lastRequests: new Map(), agentRequests: new Map([["key_new", request]]),
+    members: new Map([["col_a", [{ principal_id: "prn_user", role: "editor", write_mode: "proposal" }]]]),
+    keys: [
+      key("key_old", "prn_user", { allowed_space_ids: ["col_a"], issued_by_key_id: "key_root", revoked_at: "2026-12-19T00:00:00Z" }),
+      key("key_new", "prn_user", { allowed_space_ids: ["col_a"], capabilities: ["knowledge:read", "knowledge:write"] }),
+    ],
+  })
+  assert.equal(agentOfKeyAgent(rotated[0]!).access, "read_write", "rotating the key in the console does not make the person an agent")
+})
+
+test("an agent whose key has no Space limit may write in a Space the console is not shown", () => {
+  const access = (others: readonly Principal[], self: string, allowed?: readonly string[], role: "editor" | "viewer" = "editor") => agentOfKeyAgent(buildAgents({
+    self, principals: [{ ...PRINCIPALS[1]!, capabilities: ["knowledge:read", "knowledge:write"] }, ...others], spaces: [SPACES[0]!], lastRequests: new Map(),
+    members: new Map([["col_a", [{ principal_id: "prn_a", role, write_mode: "proposal" }]]]),
+    keys: [key("key_x", "prn_a", { capabilities: ["knowledge:read", "knowledge:write"], ...(allowed === undefined ? {} : { allowed_space_ids: allowed }) })],
+  })[0]!).access
+  const owner = PRINCIPALS[0]!
+  assert.equal(access([owner], "prn_owner"), "review", "nobody else makes Spaces: every Space is listed")
+  const second = { ...owner, id: "prn_second" }
+  assert.equal(access([owner, second], "prn_owner"), "read_write")
+  assert.equal(access([owner, second], "prn_owner", undefined, "viewer"), "read_write")
+  assert.equal(access([owner, second], "prn_owner", ["col_a"]), "review", "a key limited to Spaces that were read")
+})
+
+test("Spaces the viewer is not shown are not read, rather than none", () => {
+  const [hidden] = buildAgents({
+    principals: undefined, people: new Set(["prn_owner"]), self: "prn_owner", spaces: SPACES, members: new Map(), lastRequests: new Map(),
+    keys: [key("key_x", "prn_x", { allowed_space_ids: ["col_private"] })],
+  })
+  const kinds = (agent: ConnectedAgent) => groupBySpace([agent], SPACES).groups.map((group) => group.kind)
+  assert.deepEqual(kinds(agentOfKeyAgent(hidden!)), ["unread"])
+  const connection = (spaces: McpConnection["spaces"], principal: string): McpConnection => ({
+    id: "oac_x", client: { name: "Cursor", client_id: "dcr_x", registration: "dcr", verified: false }, principal_id: principal, key_id: "key_m", scopes: ["mcp:read", "mcp:write"],
+    toolset: "lean", read_only: false, spaces, status: "active", created_at: "2026-12-11T09:00:00Z",
+  } as McpConnection)
+  const context = { writesEnabled: true, session: { principal_id: "prn_owner", role: "owner" as const }, spaceIds: new Set(["col_a", "col_b"]), memberSpaces: new Map([["prn_owner", ["col_a"]]]) }
+  assert.deepEqual(kinds(agentOfConnection(connection(["col_private"], "prn_chen"), context)), ["unread"])
+  assert.deepEqual(kinds(agentOfConnection(connection("all", "prn_chen"), context)), ["unread"])
+  assert.deepEqual(kinds(agentOfConnection(connection(["col_deleted"], "prn_owner"), context)), ["none"], "one's own Spaces are all listed: the Space was deleted")
+})
+
+test("a list that was cut off counts as not read", async () => {
+  const cut = { items: [], truncated: true }
+  const { api } = engine()
+  const members = await readAgents({ ...api, members: async () => cut }, SPACES, { isRefused })
+  assert.deepEqual(members.problems, [{ part: "members", spaces: ["Product", "Research"] }])
+  assert.equal(members.truncated, undefined)
+  assert.equal((await readAgents({ ...api, keys: async () => cut }, SPACES, { isRefused })).truncated, true)
+  assert.equal((await readAgents({ ...api, principals: async () => cut }, SPACES, { isRefused })).truncated, true)
 })

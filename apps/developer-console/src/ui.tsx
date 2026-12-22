@@ -135,7 +135,8 @@ function isRuntimeFault(error: unknown): boolean {
 
 /**
  * An error line. Give it `error` (the caught value) to have the sentence chosen here, with the API's code at the end
- * when the sentence is only the status's ("Error code: quota_kind"); or give it text as children.
+ * when the sentence is only the status's ("Error code: quota_kind"); or give it text as children. With both, the text
+ * goes first: it names what failed, and the error says why.
  */
 export function ErrorNote({ children, error }: { readonly children?: ReactNode; readonly error?: unknown }) {
   const { t, language } = useI18n()
@@ -143,6 +144,7 @@ export function ErrorNote({ children, error }: { readonly children?: ReactNode; 
     const code = errorCodeOf(error, language)
     return (
       <p className="note note-error" role="alert">
+        {children !== undefined && children !== null && children !== false && children !== "" && <>{children}{sentenceGap(language)}</>}
         {typeof error === "string" ? error : errorText(error, language)}
         {code !== undefined && <> <span className="error-code">{t("error.codeLine", { code })}</span></>}
       </p>

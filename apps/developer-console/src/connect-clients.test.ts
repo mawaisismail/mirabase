@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs"
 import { test } from "node:test"
 
 import {
-  AGENT_CLIENT_IDS, CONNECT_CLIENT_IDS, CONNECT_CLIENTS, connectClient, connectGuide, connectModeOf, cursorInstallLink, localText, mcpAddress, parseConnectClient,
+  AGENT_CLIENT_IDS, clientOfName, CONNECT_CLIENT_IDS, CONNECT_CLIENTS, connectClient, connectGuide, connectModeOf, cursorInstallLink, localText, mcpAddress, parseConnectClient,
   vscodeInstallLink, type LocalText,
 } from "./connect-clients.ts"
 import { LANGUAGES } from "./i18n.ts"
@@ -206,4 +206,13 @@ test("Windsurf names the address serverUrl and signs in on Cloud", () => {
   const windsurf = connectClient("windsurf")
   assert.equal(windsurf.auth.cloud, "oauth")
   assert.ok(windsurf.steps("https://api.mirabase.io/mcp", "cloud").some((step) => step.en.includes('"serverUrl": "https://api.mirabase.io/mcp"')))
+})
+
+test("a client is known by the name its product gives itself in MCP; a name more than one product uses is not", () => {
+  const names: Readonly<Record<string, string | undefined>> = {
+    "codex-mcp-client": "codex", codex: "codex", "cursor-vscode": "cursor", cursor: "cursor", "claude-code": "claude-code", "Claude Code": "claude-code",
+    "claude-ai": "claude", "claude-desktop": "claude", "visual-studio-code": "vscode", "visual-studio-code-insiders": "vscode", windsurf: "windsurf",
+    "openai-mcp": undefined, "github-copilot": undefined, "claude-agent-sdk": undefined, "claude-code-router": undefined, codex_cli_rs: "codex", cursory: undefined, zed: undefined, other: undefined, mcp: undefined, "": undefined,
+  }
+  for (const [name, client] of Object.entries(names)) assert.equal(clientOfName(name), client, name)
 })

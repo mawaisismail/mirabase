@@ -1,0 +1,30 @@
+identity:
+  name: answer
+  author: mirabase
+  label: {en_US: "Answer with citations", zh_Hans: "引用回答"}
+description:
+  human: {en_US: "Answer from files with citations. Check status for abstention.", zh_Hans: "根据文件生成带引用的回答。请检查状态以确定是否有足够依据。"}
+  llm: Answer from files with citations. Check status for abstention.
+parameters:
+  - name: question
+    type: string
+    required: true
+    label: {en_US: "Question", zh_Hans: "问题"}
+    human_description: {en_US: "Question about the files in this Space.", zh_Hans: "针对本空间文件的问题。"}
+    llm_description: Question about the files in this Space.
+    form: llm
+  - name: space
+    type: string
+    required: false
+    label: {en_US: "Space", zh_Hans: "空间"}
+    human_description: {en_US: "Space ID. Leave blank for the default Space.", zh_Hans: "空间 ID。留空时使用默认空间。"}
+    form: form
+output_schema:
+  type: object
+  properties:
+    result: {type: object}
+    citations: {type: array, items: {type: object}}
+    status: {type: string}
+extra:
+  python:
+    source: tools/answer.py

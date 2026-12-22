@@ -45,6 +45,22 @@ const result = streamText({
 return createUIMessageStreamResponse({ stream: toUIMessageStream({ stream: result.stream, sendSources: true }) });
 ```
 
+### Try it with no model key
+
+[examples/answer-with-citations.ts](examples/answer-with-citations.ts) writes two short notes to a Space, asks one
+question with `generateText` and one with `streamText`, and prints each answer and the path of every file it cites.
+Against the starter, from the repository root, after the build in [Develop](../../README.md#develop):
+
+```sh
+docker compose -f compose.quickstart.yml up -d --wait
+eval "$(docker compose -f compose.quickstart.yml exec -T engine node dist/starter/main.js env)"
+./scripts/setup-models.sh --provider stand-in    # a stand-in answer model, no key
+(cd integrations/js/vercel-ai && node --experimental-strip-types examples/answer-with-citations.ts)
+```
+
+Without an answer model, the example says `answer_not_configured` and how to connect one, instead of failing with a
+stack trace.
+
 ## What is in it
 
 | Export | What it does |

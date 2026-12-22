@@ -87,3 +87,11 @@ not. With a real model, put its variables in `.env.dev` instead (see [Configurat
 
 Ports: the examples use 3413 (chat app), 3414 (its e2e run), 3415 (memory bot over HTTP) and 4414 (stub model).
 To run `pnpm dev:stack` beside another stack, set the ports named at the top of `scripts/dev/stack.sh`.
+
+## Walkthroughs
+
+Step-by-step recipes that connect an agent to more than one MCP server.
+
+| Walkthrough | Stack | Shows |
+| --- | --- | --- |
+| [grape-handoff](grape-handoff/) | MCP (stdio and HTTP), Grape, Codex CLI | One client asks Grape for a local code excerpt and Mirabase for a versioned decision, then compares the two answers |

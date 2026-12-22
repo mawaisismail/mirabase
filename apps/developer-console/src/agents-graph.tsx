@@ -62,9 +62,13 @@ const curve = (x1: number, y1: number, x2: number, y2: number) => {
   return `M ${String(x1)} ${String(y1)} C ${String(mid)} ${String(y1)}, ${String(mid)} ${String(y2)}, ${String(x2)} ${String(y2)}`
 }
 
-export function AgentsGraph({ agents, spaces, label, account, accountTitle, centerNote, selected, onSelect }: {
+export function AgentsGraph({ agents, counted, partial, spaces, label, account, accountTitle, centerNote, selected, onSelect }: {
   /** The active agents to draw. */
   readonly agents: readonly AgentLink[]
+  /** Every active agent, where only some are drawn: each Space's count is of these, as the table's is. */
+  readonly counted?: readonly Pick<AgentLink, "spaces">[] | undefined
+  /** Not every agent is known (a read failed, or the viewer may not see them): a Space is not said to have none. */
+  readonly partial?: boolean | undefined
   /**
    * The account's Spaces, in its order. With them the diagram is a map (account, its Spaces, and the agents joined to
    * each Space they can reach); without them (not read, or refused) the agents hang off the account alone.
@@ -97,7 +101,7 @@ export function AgentsGraph({ agents, spaces, label, account, accountTitle, cent
   return (
     <div className="agents-graph" ref={host}>
       {spaces !== undefined && spaces.length > 0
-        ? <SpaceMap width={width} agents={agents} spaces={spaces} label={label} account={account} accountTitle={accountTitle} centerNote={centerNote} selected={selected} onSelect={onSelect} host={host} />
+        ? <SpaceMap width={width} agents={agents} counted={counted} partial={partial} spaces={spaces} label={label} account={account} accountTitle={accountTitle} centerNote={centerNote} selected={selected} onSelect={onSelect} host={host} />
         : <AccountGraph width={width} agents={agents} label={label} account={account} accountTitle={accountTitle} centerNote={centerNote} selected={selected} onSelect={onSelect} host={host} />}
     </div>
   )
@@ -220,7 +224,11 @@ function AccountGraph({ width, agents, label, account, accountTitle, centerNote,
  * it reaches; selecting a Space lights up the agents that reach it, those granted every Space included. The box of
  * folded Spaces unfolds them.
  */
-function SpaceMap({ width, agents, spaces, label, account, accountTitle, centerNote, selected, onSelect, host }: DrawingProps & { readonly spaces: readonly SpaceRef[] }) {
+function SpaceMap({ width, agents, counted = agents, partial = false, spaces, label, account, accountTitle, centerNote, selected, onSelect, host }: DrawingProps & {
+  readonly spaces: readonly SpaceRef[]
+  readonly counted?: readonly Pick<AgentLink, "spaces">[] | undefined
+  readonly partial?: boolean | undefined
+}) {
   const { t } = useI18n()
   const [space, setSpace] = useState<string | undefined>(undefined)
   const [unfolded, setUnfolded] = useState(false)
@@ -235,7 +243,7 @@ function SpaceMap({ width, agents, spaces, label, account, accountTitle, centerN
   const fit = Math.max(...names.map((line) => textWidth(line, NAME_SIZE)), textWidth(accountMeta.toUpperCase(), META_SIZE)) + 2 * INSET + 2
   const layout = layoutSpaceMap(
     width, spaces.map((item) => item.id), agents.map((agent) => ({ id: agent.id, spaces: agent.spaces })),
-    { accountFit: fit, accountH, maxSpaces: unfolded ? Number.POSITIVE_INFINITY : MAX_SPACE_NODES },
+    { accountFit: fit, accountH, maxSpaces: unfolded ? Number.POSITIVE_INFINITY : MAX_SPACE_NODES, everySpace: counted.some((agent) => agent.spaces === "all") },
   )
   const byId = new Map(agents.map((agent) => [agent.id, agent]))
   const nameOf = new Map(spaces.map((item) => [item.id, item.name]))
@@ -268,10 +276,14 @@ function SpaceMap({ width, agents, spaces, label, account, accountTitle, centerN
   const spaceName = (id: string, more?: number) => id === MORE_SPACES
     ? t("connections.mapMoreSpaces", { count: more ?? 0 })
     : id === ALL_SPACES ? t("connections.allSpacesLong") : nameOf.get(id) ?? t("common.unknown")
-  const reachCount = (id: string) => (id === MORE_SPACES ? linksOf(id).length : reachersOf(id).size)
-  const spaceMeta = (id: string) => {
+  /** How many agents reach a Space, those that are not drawn included. */
+  const reachCount = (id: string) => counted.filter((agent) => agent.spaces === "all" || (id !== ALL_SPACES && agent.spaces.includes(id))).length
+  const agentsOf = (id: string) => {
     const count = reachCount(id)
-    const agentsText = count === 0 ? t("connections.spaceNoAgents") : t("connections.spaceAgents", { count })
+    return count > 0 ? t("connections.spaceAgents", { count }) : t(partial ? "agents.noneListed" : "connections.spaceNoAgents")
+  }
+  const spaceMeta = (id: string) => {
+    const agentsText = agentsOf(id)
     if (id === MORE_SPACES) return t("agents.showAllSpaces")
     // The tag ("Space", "Includes new") only where the box has room for it: the count is what a narrow box keeps.
     const full = `${id === ALL_SPACES ? t("agents.allSpacesTag") : t("connections.space")} · ${agentsText}`
@@ -329,7 +341,7 @@ function SpaceMap({ width, agents, spaces, label, account, accountTitle, centerN
           const related = litSpaces?.has(box.id) === true || (lit !== undefined && lit !== ALL_SPACES && lit !== MORE_SPACES && box.id === ALL_SPACES && reachCount(ALL_SPACES) > 0)
           const classes = ["ag-space", box.id === ALL_SPACES ? "is-all" : "", box.id === MORE_SPACES ? "is-more" : "", lit === box.id ? "is-selected" : "",
             related ? "is-related" : "", empty ? "is-empty" : "", focus && lit !== box.id && !related ? "is-dim" : ""].filter(Boolean).join(" ")
-          const boxLabel = box.id === MORE_SPACES ? `${name}: ${meta}` : t("connections.spaceNodeLabel", { name, agents: reachCount(box.id) === 0 ? t("connections.spaceNoAgents") : t("connections.spaceAgents", { count: reachCount(box.id) }) })
+          const boxLabel = box.id === MORE_SPACES ? `${name}: ${meta}` : t("connections.spaceNodeLabel", { name, agents: agentsOf(box.id) })
           return (
             <g
               key={box.id} className={classes} role="button" tabIndex={0}

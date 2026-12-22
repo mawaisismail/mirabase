@@ -88,10 +88,10 @@ updates:
       prefix: ci
     labels: ["type/chore"]
 
-  # The Python integrations, published to PyPI with every release, and the two Python examples: one uv project and
-  # lockfile each.
+  # The Python integrations and the two Python examples use one uv project and lockfile each.
   - package-ecosystem: uv
     directories:
+      - /integrations/dify
       - /integrations/python/crewai
       - /integrations/python/google-adk
       - /integrations/python/langchain

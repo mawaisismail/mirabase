@@ -305,6 +305,28 @@ export function parseConnectClient(value: string | null | undefined): ConnectCli
   return CONNECT_CLIENT_IDS.find((id) => id === value)
 }
 
+/**
+ * The names a client's product gives itself in MCP (`clientInfo.name`), after the engine's normalisation: the request log
+ * holds "codex-mcp-client" for Codex and "cursor-vscode" for Cursor. The same families as the engine's own table
+ * (`MCP_CLIENT_FAMILIES`), less the names more than one product uses ("openai-mcp", "github-copilot", "claude-…").
+ */
+const CLIENT_NAMES: readonly (readonly [RegExp, ConnectClientId])[] = [
+  // Exact: "claude-code-router" and the like are other products.
+  [/^claude-code$/u, "claude-code"],
+  [/^claude(?:-ai|-desktop)?$/u, "claude"],
+  [/^cursor(?:-|$)/u, "cursor"],
+  [/^(?:openai-)?codex(?:-|$)/u, "codex"],
+  [/^chatgpt(?:-|$)/u, "chatgpt"],
+  [/^(?:visual-studio-code|vscode)(?:-|$)/u, "vscode"],
+  [/^windsurf(?:-|$)/u, "windsurf"],
+]
+
+/** The client a request log's client name stands for; `undefined` for a name the console does not know. */
+export function clientOfName(name: string): ConnectClientId | undefined {
+  const slug = name.toLowerCase().split(/[^a-z0-9]+/u).filter((word) => word !== "").join("-")
+  return CLIENT_NAMES.find(([pattern]) => pattern.test(slug))?.[1]
+}
+
 export type ConnectGuide = {
   readonly url: string
   readonly auth: ConnectAuth
