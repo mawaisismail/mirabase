@@ -13,7 +13,7 @@ from types import SimpleNamespace
 from typing import Any, Callable
 
 from fake_server import FakeServer, api_error
-from mirabase import AsyncMirabase, Mirabase, MirabaseConfigError, wrap_anthropic, wrap_openai
+from mirabase import AsyncMirabase, Mirabase, MirabaseConfigError, auto_memory, wrap_anthropic, wrap_openai
 
 CONTEXT = "/v2/retrieval/context"
 INGEST = "/v2/spaces/spc_default/ingest"
@@ -427,6 +427,34 @@ class PerCallOverrides(Base):
         self.assertEqual(sorted(forwarded), ["messages", "model"])
         self.assertNotRegex(json.dumps(forwarded), r"spc_team|sess-2|900")
         self.assertEqual(call, {"space": "spc_team", "session_id": "sess-2", "budget_tokens": 900})
+
+    def test_an_empty_space_on_a_call_is_refused_and_nothing_is_read_or_stored(self) -> None:
+        # Falling back to the wrapper's Space would store one end user's turn where another's are kept.
+        for value in ("", "   "):
+            with self.subTest(space=value):
+                self.server.requests.clear()
+                self.errors.clear()
+                fake = FakeOpenAI()
+                openai = self.openai(fake, space="spc_home")
+                reply = openai.chat.completions.create(model="m", messages=[ask()], mirabase={"space": value})
+                self.assertEqual(reply["choices"][0]["message"]["content"], "Friday.")
+                self.assertEqual(fake.completions.calls, [{"model": "m", "messages": [ask()]}])
+
+                memory = auto_memory(self.mirabase(), space="spc_home", **self.options())
+                self.assertEqual(memory.run([ask()], lambda _messages, _context: "Friday.", mirabase={"space": value}), "Friday.")
+                memory.flush(5)
+
+                self.assertEqual([request.path for request in self.server.requests if request.method == "POST"], [])
+                errors = self.error_codes()
+                self.assertEqual(errors, [("recall", "invalid_space_id")] * 2)
+                self.assertEqual(self.errors[0][1].action, "fix_request")  # type: ignore[attr-defined]
+
+    def test_an_empty_space_given_to_the_wrapper_is_refused_when_it_is_made(self) -> None:
+        for value in ("", "   "):
+            for make, client in ((wrap_openai, FakeOpenAI()), (wrap_anthropic, FakeAnthropic())):
+                with self.subTest(space=value, make=make.__name__), self.assertRaises(MirabaseConfigError) as caught:
+                    make(client, self.mirabase(), space=value)  # type: ignore[operator]
+                self.assertEqual((caught.exception.code, caught.exception.action), ("invalid_space_id", "fix_request"))
 
     def test_the_wrappers_space_and_budget_apply_when_a_call_names_none(self) -> None:
         self.server.route("POST", "/v2/spaces/spc_home/ingest", {"status": 202, "json": RECEIPT})

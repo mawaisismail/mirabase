@@ -13,7 +13,8 @@ from ._http import Paginator, RequestOptions
 from ._memory_graph import memory_graph
 from ._resource import ClientContext, Resource, lazy, one_space
 
-# An Entry by id, or by the path of its file: ``{"path": "/a.md"}``.
+# An Entry by id, or by the path of its file: ``{"path": "/a.md"}``, with ``space`` (or ``space_id``) for a Space other
+# than the client's.
 EntryRef = str | Mapping[str, str]
 
 
@@ -73,9 +74,8 @@ class _ByEntry(Resource):
     def _entry_id(self, entry: EntryRef, options: RequestOptions | None = None) -> str:
         if isinstance(entry, str):
             return entry
-        response = self._ops.files_head(
-            space_id=self._space(entry.get("space")), path=entry["path"], options=options
-        )
+        space = self._space(one_space(entry.get("space"), entry.get("space_id")))
+        response = self._ops.files_head(space_id=space, path=entry["path"], options=options)
         return response.headers.get("Mirabase-Entry-Id", "")
 
 

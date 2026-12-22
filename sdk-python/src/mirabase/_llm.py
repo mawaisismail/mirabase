@@ -77,7 +77,7 @@ from ._http import RequestOptions
 from ._llm_providers import AnthropicMessages, OpenAIChat, Provider, Turn, without_citation_marks
 from ._llm_proxy import Facade, is_async_callable, observe_async_stream, observe_stream
 from ._llm_threads import on_thread, within
-from ._resource import one_space
+from ._resource import one_space, require_space_id
 
 T = TypeVar("T")
 
@@ -318,10 +318,14 @@ class MemoryHandle:
                 "recall",
             )
         defaults = self._defaults
+        # An empty or whitespace-only Space is refused (raised before anything is read or stored, so this call goes out
+        # without memory) rather than replaced by the wrapper's Space: that would store one end user's turn in another's.
+        space = call.get("space")
+        space = defaults.space if space is None else require_space_id(space)
         budget = call.get("budget_tokens")
         spaces = call.get("recall_spaces")
         return _Settings(
-            space=call.get("space") or defaults.space,
+            space=space,
             recall_spaces=defaults.recall_spaces if spaces is None else _spaces(spaces),
             session_id=call.get("session_id") or defaults.session_id,
             recall=defaults.recall if call.get("recall") is None else bool(call["recall"]),

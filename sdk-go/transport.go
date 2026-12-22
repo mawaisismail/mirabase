@@ -116,6 +116,9 @@ type transport struct {
 	// implicitDefault: baseURL is DefaultBaseURL only because neither WithBaseURL nor MIRABASE_API_URL gave one; a 401
 	// then carries implicitDefaultHint.
 	implicitDefault bool
+	// refused is returned, before anything is sent, by every call that would send a request: set on the client of
+	// Client.Space with an unusable id.
+	refused error
 }
 
 func sleepContext(ctx context.Context, d time.Duration) error {
@@ -273,6 +276,9 @@ func shouldRetry(e *Error, repeatable bool) bool {
 // response replays the result instead of writing again. With stream set, a successful response is returned with
 // its body open and the per-attempt clock stopped at the headers.
 func (t *transport) do(ctx context.Context, r *request, opts []RequestOption, stream bool) (*response, error) {
+	if t.refused != nil {
+		return nil, t.refused
+	}
 	cfg := requestConfig{}
 	for _, o := range opts {
 		if o != nil {

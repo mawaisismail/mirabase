@@ -361,9 +361,7 @@ func (w *Workspace) uploadLoop() {
 				retried = true
 				w.lastErr = err
 				w.authHeld = api.StatusOf(err) == http.StatusUnauthorized
-				if ra := api.RetryAfterOf(err); ra > wait {
-					wait = ra
-				}
+				wait = queueWait(wait, err)
 			default:
 				w.failLocked(q, err)
 			}
@@ -639,4 +637,10 @@ func (w *Workspace) multipart(ctx context.Context, op *journal.Op, f *os.File, m
 	}
 	os.Remove(pp)
 	return etag, nil
+}
+
+// queueWait is how long the queue waits after err: the longer of wait and the server's Retry-After. A Retry-After above
+// api.MaxRetryAfter is capped, so the queue asks again rather than waiting until it is kicked.
+func queueWait(wait time.Duration, err error) time.Duration {
+	return max(wait, min(api.RetryAfterOf(err), api.MaxRetryAfter))
 }

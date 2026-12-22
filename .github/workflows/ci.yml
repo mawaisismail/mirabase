@@ -31,7 +31,7 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Biome, workspace versions, module boundaries, expiry of vulnerability-scan exceptions
+      - name: Biome, workspace versions, module boundaries
         run: pnpm lint
       - name: Quality check tests
         run: node --test scripts/quality/*.test.mjs

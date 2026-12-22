@@ -174,12 +174,27 @@ test("Show key asks the engine, shows the token with a copy button, locks the ot
 })
 
 test("a shown key hides itself after its time", async () => {
-  let hidden = 0
-  const host = await mount(ShownKey, { shown: { ...KEYS[0], token: TOKEN }, hideAfterMs: 60, onHide: () => { hidden += 1 } })
-  assert.equal(host.querySelector("pre code")?.textContent, TOKEN)
-  assert.equal(hidden, 0)
-  await act(async () => { await pause(120) })
-  assert.equal(hidden, 1)
+  // The panel's own timer is caught and fired by hand. With a real one, a slow machine can hide the key before the
+  // first check runs.
+  const hideAfterMs = 60_123
+  const realSetTimeout = globalThis.setTimeout
+  const caught: (() => void)[] = []
+  globalThis.setTimeout = ((run: () => void, ms?: number, ...rest: unknown[]) => {
+    if (ms !== hideAfterMs) return realSetTimeout(run, ms, ...rest)
+    caught.push(run)
+    return realSetTimeout(() => {}, 0)
+  }) as typeof setTimeout
+  try {
+    let hidden = 0
+    const host = await mount(ShownKey, { shown: { ...KEYS[0], token: TOKEN }, hideAfterMs, onHide: () => { hidden += 1 } })
+    assert.equal(host.querySelector("pre code")?.textContent, TOKEN)
+    assert.equal(hidden, 0)
+    assert.ok(caught.length > 0, "the panel starts a timer of hideAfterMs")
+    await act(async () => { caught.at(-1)?.() })
+    assert.equal(hidden, 1)
+  } finally {
+    globalThis.setTimeout = realSetTimeout
+  }
 })
 
 test("revoking the key on screen hides it", async () => {

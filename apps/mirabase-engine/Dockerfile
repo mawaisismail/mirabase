@@ -183,17 +183,13 @@ LABEL org.opencontainers.image.title="mirabase-engine" \
 # otherwise byte-identical release builds produce different layer digests.
 # musl 1.2.5-r24 (with musl-utils) fixes CVE-2026-107891; the base image's digest still carries r23.
 # busybox (with busybox-binsh and ssl_client, built from it) is pinned per architecture, because Alpine's builders do not
-# publish a revision for every architecture on the same day and v3.23 keeps only the newest one. x86_64 has 1.37.0-r34
-# (CVE-2026-140044, CVE-2026-38753, CVE-2026-38754, CVE-2026-38755, CVE-2026-124747 and CVE-2025-60876); aarch64 still
-# has 1.37.0-r31 (CVE-2026-140044). The base image's digest carries r30 on both. Move the aarch64 pin to the x86_64 one
-# once Alpine publishes it, and an unknown architecture fails the build instead of installing an unpinned busybox.
-# Until then the arm64 vulnerability scan accepts the busybox, sqlite-libs and cups-libs findings that x86_64 has fixed,
-# through 2026-12-30 only, expiring 2026-12-31 00:00 UTC (.github/trivy/arm64-alpine-lag.yaml; delete it when these
-# pins move).
+# publish a revision for every architecture on the same day and v3.23 keeps only the newest one. Both now have
+# 1.37.0-r34 (CVE-2026-140044, CVE-2026-38753, CVE-2026-38754, CVE-2026-38755, CVE-2026-124747 and CVE-2025-60876); the
+# base image's digest carries r30. An unknown architecture fails the build instead of installing an unpinned busybox.
 # scripts/quality/dockerfile-pins.mjs fails when one of these packages has no exact revision.
 RUN case "$(apk --print-arch)" in \
       x86_64) apk add --no-cache busybox=1.37.0-r34 busybox-binsh=1.37.0-r34 ssl_client=1.37.0-r34 ;; \
-      aarch64) apk add --no-cache busybox=1.37.0-r31 busybox-binsh=1.37.0-r31 ssl_client=1.37.0-r31 ;; \
+      aarch64) apk add --no-cache busybox=1.37.0-r34 busybox-binsh=1.37.0-r34 ssl_client=1.37.0-r34 ;; \
       *) echo "no busybox pin for $(apk --print-arch)" >&2; exit 1 ;; \
     esac \
     && apk add --no-cache \

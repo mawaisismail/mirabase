@@ -77,8 +77,9 @@ console.log(answer.status, answer.answer, answer.citations);
 const mine = await mb.space("spc_123").search("when do we ship?");
 ```
 
-`space(id)` and the `space`/`spaceId` client options require a non-empty string (not only whitespace); any other
-value is refused before a request with `MirabaseConfigError` (`invalid_space_id`).
+`space(id)`, the `space`/`spaceId` client options and a call's `space` option (or its alias `spaceId` where the call
+takes both), when given, require a non-empty string (not only whitespace); any other value is refused before a
+request with `MirabaseConfigError` (`invalid_space_id`).
 
 Three results are easy to misread. A memory made with `mb.memories.create` is not in `mb.search(...)` unless you pass
 `{ include: ["memory"] }` (`mb.memories.list({ q: "..." })` matches memory text literally). A write can be `searchable`
@@ -312,6 +313,8 @@ object; pass `{ replyText: (reply) => ... }` for another shape.
 - **One Space.** Turns are stored in `space`, or in the Mirabase client's Space (the one it is pinned to, else
   your default Space), and context is read from that same Space. The wrapper reads and writes only the Space
   you select; give each end user a Space, and use scoped keys or memberships to enforce that one cannot read another's. `recallSpaces` reads from other Spaces instead, or from `"all"` the key can read.
+  An empty or whitespace-only `space` is refused with `invalid_space_id`: given to the wrapper, it throws; given to
+  one call, that call runs without memory and the error is reported.
 - **It never fails your model call.** Recall waits at most `recallTimeoutMs` (3 seconds) before the model call goes ahead without context, and after three
   failed reads in a row for 30 seconds. Errors go to `onError(error, stage)`; without it, the first of each
   kind is written with `console.warn`.

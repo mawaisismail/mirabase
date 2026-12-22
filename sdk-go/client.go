@@ -38,7 +38,7 @@ type clientConfig struct {
 	timeout       time.Duration
 	maxRetries    *int
 	maxRetryAfter *time.Duration
-	space         string
+	space         *string
 	insecureHTTP  bool
 	hook          func(ResponseMeta)
 	userAgent     string
@@ -71,8 +71,9 @@ func WithMaxRetries(n int) Option { return func(c *clientConfig) { c.maxRetries 
 func WithMaxRetryAfter(d time.Duration) Option { return func(c *clientConfig) { c.maxRetryAfter = &d } }
 
 // WithSpace pins the client to a Space: calls that address a Space use it, and retrieval and list calls read only
-// it unless a call names other Spaces. See also [Client.Space].
-func WithSpace(spaceID string) Option { return func(c *clientConfig) { c.space = spaceID } }
+// it unless a call names other Spaces. See also [Client.Space]. An empty or white-space-only spaceID makes
+// [NewClient] fail with [CodeInvalidSpaceID]; leave the option out for an unpinned client.
+func WithSpace(spaceID string) Option { return func(c *clientConfig) { c.space = &spaceID } }
 
 // WithInsecureHTTP allows a plain-http base URL on a public host name. The API key then crosses the network
 // unencrypted: never use it across the internet.
@@ -135,6 +136,13 @@ func NewClient(opts ...Option) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
+	pinned := ""
+	if cfg.space != nil {
+		if err := usableSpaceID(*cfg.space); err != nil {
+			return nil, err
+		}
+		pinned = *cfg.space
+	}
 	base := strings.TrimSpace(os.Getenv("MIRABASE_API_URL"))
 	implicitDefault := base == "" && cfg.baseURL == nil
 	if base == "" {
@@ -183,7 +191,7 @@ func NewClient(opts ...Option) (*Client, error) {
 		t.streamIdle = cfg.streamIdle
 	}
 	t.http = redirectSafe(cfg.httpClient)
-	return newClient(t, cfg.space, &defaultSpace{}), nil
+	return newClient(t, pinned, &defaultSpace{}), nil
 }
 
 func newClient(t *transport, pinned string, def *defaultSpace) *Client {
@@ -223,9 +231,20 @@ func (c *Client) Format(f fmt.State, _ rune) { _, _ = f.Write([]byte(c.String())
 func (c *Client) BaseURL() string { return c.t.baseURL }
 
 // Space returns a client pinned to one Space, sharing this client's connection and settings. Its search, context,
-// answer and list calls read that Space only unless a call names other Spaces.
+// answer and list calls read that Space only unless a call names other Spaces. An empty or white-space-only spaceID
+// returns a client that sends nothing: a call that would send a request returns [CodeInvalidSpaceID] instead.
 func (c *Client) Space(spaceID string) *Client {
-	return newClient(c.t, spaceID, c.defSpace)
+	t := c.t
+	if err := usableSpaceID(spaceID); err != nil || t.refused != nil {
+		// A copy, so the refusal stays with this client and a valid id pins a client that works again.
+		copied := *t
+		copied.refused = err
+		t = &copied
+	}
+	if t.refused != nil {
+		return newClient(t, "", c.defSpace)
+	}
+	return newClient(t, spaceID, c.defSpace)
 }
 
 // SpaceFor returns a client pinned to the Space that carries your own id for it (such as your user id), creating
@@ -242,7 +261,15 @@ func (c *Client) SpaceFor(ctx context.Context, externalID string, params *Ensure
 func (c *Client) SpaceID(ctx context.Context) (string, error) { return c.spaceID(ctx, "") }
 
 func (c *Client) spaceID(ctx context.Context, override string) (string, error) {
+	// The client of Space with an unusable id: refused even when the default Space is already known.
+	if c.t.refused != nil {
+		return "", c.t.refused
+	}
 	if override != "" {
+		// A call's Space field is a string, so "" can only mean "not given"; white space alone is a mistake.
+		if err := usableSpaceID(override); err != nil {
+			return "", err
+		}
 		return override, nil
 	}
 	if c.pinned != "" {
@@ -264,6 +291,14 @@ func (c *Client) spaceID(ctx context.Context, override string) (string, error) {
 	}
 	d.id = space.ID
 	return d.id, nil
+}
+
+// usableSpaceID refuses a Space id that is empty or only white space, as the TypeScript and Python SDKs do.
+func usableSpaceID(spaceID string) error {
+	if strings.TrimSpace(spaceID) == "" {
+		return configError(CodeInvalidSpaceID, "The Space id must be a non-empty string.", "fix_request")
+	}
+	return nil
 }
 
 // Whoami describes the key the client uses: its tenant, principal and effective capabilities.
@@ -338,9 +373,21 @@ func usableBaseURL(raw string, insecure bool) (string, error) {
 	if u.Scheme == "http" && !insecure && !privateHost(host) {
 		return "", invalid("uses plain http on a public host, which would send the API key unencrypted; use https, or WithInsecureHTTP inside a private network")
 	}
+	// Numeric shorthand (127.1, 0x7f.1, 2130706433) is sent as the address it stands for: Go's own resolver, the
+	// only one in a CGO_ENABLED=0 build, cannot look these names up.
+	hostport := u.Host
+	if !strings.Contains(u.Hostname(), ":") && net.ParseIP(u.Hostname()) == nil {
+		if ip := literalIP(host); ip != nil {
+			hostport = ip.String()
+			if port := u.Port(); port != "" {
+				hostport = net.JoinHostPort(hostport, port)
+			}
+		}
+	}
 	// Every operation path starts with /v2: an address copied with it (https://api.mirabase.io/v2) would send
 	// /v2/v2/... and get a bare 404, so the API's own prefix is dropped.
-	return u.Scheme + "://" + u.Host + strings.TrimRight(strings.TrimSuffix(strings.TrimRight(u.EscapedPath(), "/"), "/v2"), "/"), nil
+	// url.URL escapes the % of an IPv6 zone again; u.Host holds it decoded.
+	return (&url.URL{Scheme: u.Scheme, Host: hostport}).String() + strings.TrimRight(strings.TrimSuffix(strings.TrimRight(u.EscapedPath(), "/"), "/v2"), "/"), nil
 }
 
 // literalIP parses an IP literal, including the forms the system resolver reads as IPv4 without a lookup

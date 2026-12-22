@@ -553,6 +553,8 @@ cosign verify ghcr.io/mirabase/charts/mirabase:X.Y.Z \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
+With cosign 3, add `--new-bundle-format=false` to the `cosign verify` commands for the images. The release workflow signs in the format cosign 2 uses. Cosign 3 falls back to it only when it finds no newer bundle; on ghcr.io it finds the images' provenance attestation and reports `no matching signatures exist`. The chart verifies with or without the option. The check is the same: certificate, workflow and transparency log.
+
 The all-in-one image (`ghcr.io/mirabase/mirabase`, also `docker.io/mirabase/mirabase`) is signed by its own workflow, `release-image-all-in-one.yml`. Its digest is not in the release notes from the start: the `all-in-one-notes` job adds an "All-in-one image" section (the digest, a `docker run` line and these commands) only after the image has been built, tested and published, and "Also on Docker Hub" under it only when the copy to Docker Hub passed its checks. A release whose notes have no such section has no all-in-one image from the release workflow (0.11.4 is one); use the version the [README](../README.md#run-it-in-one-container) names. For a release that has one, take the digest from that section:
 
 ```bash
