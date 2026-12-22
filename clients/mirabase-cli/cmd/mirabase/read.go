@@ -97,7 +97,10 @@ func cmdLs(ctx context.Context, args []string) error {
 	fs.BoolVar(&o.json, "json", false, "print one JSON object per line, with every field the server returns")
 	setUsage(fs, lsUsage+"\n\nList a directory of main (the root without a path). No branch is created; a read-only key is enough.\nOne path per line, directories with a trailing slash. Examples:\n  mirabase ls --space default\n  mirabase ls /notes --space default -R --long")
 	pos := parseFlags(fs, args)
-	if len(pos) > 1 || o.space == "" {
+	if len(pos) > 1 {
+		return usageError{fmt.Errorf("%s\nunexpected argument %q: ls takes one path", lsUsage, pos[1])}
+	}
+	if o.space == "" {
 		return usageError{errors.New(lsUsage + "\n--space (or MIRABASE_SPACE) is required")}
 	}
 	o.path = "/"
