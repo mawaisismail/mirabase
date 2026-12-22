@@ -685,16 +685,16 @@ describe("the command", () => {
   const env = () => ({ ...offline(), MIRABASE_API_KEY: "mb_test_local_only", MIRABASE_API_URL: `http://127.0.0.1:${String((server.address() as AddressInfo).port)}` });
   const posts = () => requests.filter((request) => request.method !== "GET");
 
-  test("no arguments print the usage; --version prints the version", async () => {
+  test("no arguments print the usage; --version and -v print the version", async () => {
     const usage = await run([], offline());
     expect(usage.status).toBe(0);
     expect(usage.stdout).toContain("Usage:");
     expect(usage.stdout).toContain("mirabase-migrate undo --state <file>");
     const expected = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version as string;
-    for (const args of [["--version"], ["undo", "--state", "f", "--version"], ["pull", "--version"]]) {
+    for (const args of [["--version"], ["-v"], ["undo", "--state", "f", "--version"], ["pull", "--version"], ["pull", "-v"]]) {
       const version = await run(args, offline());
       expect(version.status).toBe(0);
-      expect(version.stdout.trim()).toBe(expected);
+      expect(version.stdout.trim()).toBe(`mirabase-migrate ${expected}`);
     }
   });
 
@@ -763,7 +763,7 @@ describe("the command", () => {
 
   test.each(["--state", "--space", "--space-prefix", "--api-url"])("%s rejects blank values and help flags before writing", async (flag) => {
     const before = readdirSync(dir);
-    for (const value of ["", " \t ", "-h", "--help", "--version"]) {
+    for (const value of ["", " \t ", "-h", "--help", "--version", "-v"]) {
       const result = await run(["mem0", "mem0-array.json", "--apply", flag, value], env());
       expect(result.status).toBe(2);
       expect(result.stderr).toContain(`${flag} needs a value`);

@@ -1,4 +1,5 @@
 import logging
+import time
 from typing import Any
 
 from crewai import Agent, Crew, Task
@@ -10,6 +11,7 @@ from fakes import body, client_for, hit, receipt
 from mirabase_crewai import MirabaseMemory
 
 INGEST = "/v2/spaces/spc_default/ingest"
+SEARCH = "/v2/retrieval/search"
 
 
 class ScriptedLLM(BaseLLM):
@@ -75,12 +77,12 @@ def test_read_only_stores_nothing(server):
 
 
 def test_recall_searches_with_memories_and_cites(server):
-    server.route("POST", "/v2/retrieval/search", {"json": {"data": [hit(1, "We ship on Friday.")]}})
+    server.route("POST", SEARCH, {"json": {"data": [hit(1, "We ship on Friday.")]}})
     memory = MirabaseMemory(client_for(server), spaces="all")
     matches = memory.recall("When do we ship?" * 200, limit=80)
     assert matches[0].record.content == "We ship on Friday."
     assert matches[0].record.metadata["path"] == "/notes/1.md" and matches[0].score == 0.9
-    sent = body(server.to("POST", "/v2/retrieval/search")[0])
+    sent = body(server.to("POST", SEARCH)[0])
     assert sent["include"] == ["memory"] and sent["limit"] == 50 and len(sent["query"]) <= 1000
     assert "space_ids" not in sent
 
@@ -101,21 +103,68 @@ def test_recall_refuses_controls_it_cannot_honour(server):
         pass
     else:
         raise AssertionError("expected ValueError for a scope view")
-    assert server.to("POST", "/v2/retrieval/search") == []
+    assert server.to("POST", SEARCH) == []
 
 
 def test_recall_accepts_the_root_scope_and_either_depth(server):
-    server.route("POST", "/v2/retrieval/search", {"json": {"data": [hit(1, "x")]}})
+    server.route("POST", SEARCH, {"json": {"data": [hit(1, "x")]}})
     memory = MirabaseMemory(client_for(server))
     assert len(memory.recall("q", scope="/", depth="shallow")) == 1
     assert len(memory.recall("q", depth="deep")) == 1
 
 
 def test_a_failed_recall_returns_nothing(server, caplog):
-    server.route("POST", "/v2/retrieval/search", api_error(503, "unavailable"))
+    server.route("POST", SEARCH, api_error(503, "unavailable"))
     with caplog.at_level(logging.WARNING, logger="mirabase_crewai"):
         assert MirabaseMemory(client_for(server)).recall("anything") == []
     assert "recalling nothing" in caplog.text
+
+
+def test_slow_recall_times_out(server, caplog):
+    def slow_search(_request):
+        time.sleep(0.4)
+        return {"json": {"data": [hit(1, "Too late.")]}}
+
+    server.route("POST", SEARCH, slow_search)
+    memory = MirabaseMemory(client_for(server), recall_timeout=0.1)
+    with caplog.at_level(logging.WARNING, logger="mirabase_crewai"):
+        assert memory.recall("anything") == []
+    assert "timed out" in caplog.text
+    assert len(server.to("POST", SEARCH)) == 1
+
+
+def test_recalls_pause_after_three_failures_without_retrying(server, monkeypatch):
+    now = 100.0
+    monkeypatch.setattr("mirabase_crewai._memory.monotonic", lambda: now)
+    server.route("POST", SEARCH, api_error(503, "unavailable"))
+    client = client_for(server)
+    client.http.max_retries = 1
+    memory = MirabaseMemory(client)
+    assert memory.recall_timeout == 3.0
+    for _ in range(3):
+        assert memory.recall("anything") == []
+    assert len(server.to("POST", SEARCH)) == 3
+
+    now += 29
+    assert memory.recall("anything") == []
+    assert len(server.to("POST", SEARCH)) == 3
+
+    now += 1
+    server.queue("POST", SEARCH, {"json": {"data": [hit(1, "Recovered.")]}})
+    assert memory.recall("anything")[0].record.content == "Recovered."
+    assert len(server.to("POST", SEARCH)) == 4
+
+
+def test_successful_empty_recall_resets_the_failure_count(server):
+    server.route("POST", SEARCH, api_error(503, "unavailable"))
+    memory = MirabaseMemory(client_for(server))
+    for _ in range(2):
+        memory.recall("anything")
+    server.queue("POST", SEARCH, {"json": {"data": []}})
+    assert memory.recall("anything") == []
+    for _ in range(2):
+        memory.recall("anything")
+    assert len(server.to("POST", SEARCH)) == 5
 
 
 def test_governing_is_left_to_mirabase(server):
@@ -131,7 +180,7 @@ def test_governing_is_left_to_mirabase(server):
 
 def test_a_crew_recalls_from_and_remembers_into_mirabase(server):
     mb = client_for(server)
-    server.route("POST", "/v2/retrieval/search", {"json": {"data": [hit(1, "Ada owns the launch.")]}})
+    server.route("POST", SEARCH, {"json": {"data": [hit(1, "Ada owns the launch.")]}})
     server.route("POST", INGEST, {"json": receipt})
     llm = ScriptedLLM(model="scripted", replies=["Final Answer: Ada"], prompts=[])
     agent = Agent(role="Planner", goal="Answer from memory", backstory="Knows the team.", llm=llm)

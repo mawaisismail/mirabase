@@ -4,17 +4,20 @@ import logging
 import uuid
 from collections.abc import Sequence
 from datetime import datetime
+from time import monotonic
 from typing import Any, Literal
 
 from crewai.memory.types import MemoryMatch, MemoryRecord, ScopeInfo
 from crewai.memory.unified_memory import Memory
-from mirabase import Mirabase
+from mirabase import Mirabase, RequestOptions
 from pydantic import Field, PrivateAttr
 
 from ._shared import SEARCH_QUERY_MAX_CHARS, citation_metadata, fit
 
 _log = logging.getLogger("mirabase_crewai")
 _SEARCH_MAX_HITS = 50
+_PAUSE_AFTER_FAILURES = 3
+_PAUSE_SECONDS = 30.0
 
 
 class _NoLocalStorage:
@@ -81,6 +84,7 @@ class MirabaseMemory(Memory):
       difference (one search either way). ``scope`` (other than ``/``), ``categories``, ``source`` and
       ``include_private`` have no Mirabase equivalent and raise ``ValueError`` rather than being ignored: for a
       separate memory, pin another client to its own Space. A failed search returns no matches and is logged.
+      Three consecutive failures pause searches for 30 seconds.
     - ``forget``, ``update`` and ``reset`` are not done here: governing memories (forget, correct, review) is
       ``mb.memories`` or the console.
 
@@ -89,11 +93,14 @@ class MirabaseMemory(Memory):
 
     session_id: str = Field(default_factory=lambda: f"crewai-{uuid.uuid4()}")
     spaces: Sequence[str] | Literal["all"] | None = None
+    recall_timeout: float = 3.0
     redact_secrets: bool = True
     memory_instructions: str | None = None
 
     # Private, so that printing or serialising the memory never shows the client.
     _client: Mirabase = PrivateAttr()
+    _failures: int = PrivateAttr(default=0)
+    _paused_until: float = PrivateAttr(default=0.0)
 
     def __init__(self, client: Mirabase, **data: Any) -> None:
         super().__init__(**data)
@@ -189,16 +196,25 @@ class MirabaseMemory(Memory):
     ) -> list[MemoryMatch]:
         _refuse_recall_controls(scope, categories, source, include_private)
         asked = fit(query, SEARCH_QUERY_MAX_CHARS)
-        if not asked or limit < 1:
+        if not asked or limit < 1 or monotonic() < self._paused_until:
             return []
-        request: dict[str, Any] = {"include": ["memory"], "limit": min(limit, _SEARCH_MAX_HITS)}
+        request: dict[str, Any] = {
+            "include": ["memory"],
+            "limit": min(limit, _SEARCH_MAX_HITS),
+            "options": RequestOptions(timeout=self.recall_timeout, max_retries=0),
+        }
         if self.spaces is not None:
             request["spaces"] = self.spaces
         try:
             hits = self._client.search(asked, **request)
         except Exception as error:  # noqa: BLE001 - a failed recall means no memories, never a failed crew
+            self._failures += 1
+            if self._failures >= _PAUSE_AFTER_FAILURES:
+                self._failures = 0
+                self._paused_until = monotonic() + _PAUSE_SECONDS
             _log.warning("Mirabase search failed; recalling nothing: %s", error)
             return []
+        self._failures = 0
         return [_match(hit) for hit in hits]
 
     def forget(

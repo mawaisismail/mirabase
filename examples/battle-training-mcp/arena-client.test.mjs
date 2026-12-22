@@ -190,3 +190,93 @@ test("saveLessonToMirabase skips cleanly when credentials are omitted", async ()
   assert.equal(res.saved, false);
   assert.equal(res.reason, "missing_credentials");
 });
+
+test("parseMcpResponse matches expected SSE id and ignores trailing notifications", () => {
+  const sse = [
+    "event: message",
+    'data: {"jsonrpc":"2.0","id":3,"result":{"tools":[{"name":"get_ladder"}]}}',
+    "",
+    "event: message",
+    'data: {"jsonrpc":"2.0","method":"notifications/message","params":{"data":"ping"}}',
+    "",
+  ].join("\n");
+  const parsed = parseMcpResponse(sse, "TEXT/EVENT-STREAM", 3);
+  assert.equal(parsed.id, 3);
+  assert.deepEqual(parsed.result, { tools: [{ name: "get_ladder" }] });
+  assert.throws(
+    () => parseMcpResponse('data: {"jsonrpc":"2.0","id":9,"result":{}}\n', "text/event-stream", 3),
+    /id mismatch/i,
+  );
+  assert.throws(
+    () => parseMcpResponse('data: {"jsonrpc":"2.0","id":3,"error":{"code":-32000,"message":"boom"}}\n', "text/event-stream", 9),
+    /id mismatch/i,
+  );
+  assert.throws(
+    () => parseMcpResponse(
+      'event: message\ndata: {"jsonrpc":"2.0","method":"notifications/message","params":{"data":"ping"}}\n\n',
+      "text/event-stream",
+      3,
+    ),
+    /missing matching JSON-RPC response/i,
+  );
+  assert.throws(
+    () => parseMcpResponse(
+      'event: message\ndata: {"jsonrpc":"2.0","id":3,"method":"sampling/createMessage","params":{}}\n\n',
+      "text/event-stream",
+      3,
+    ),
+    /missing matching JSON-RPC response/i,
+  );
+  const sseWithServerRequest = [
+    "event: message",
+    'data: {"jsonrpc":"2.0","id":3,"result":{"ok":true}}',
+    "",
+    "event: message",
+    'data: {"jsonrpc":"2.0","id":3,"method":"sampling/createMessage","params":{}}',
+    "",
+  ].join("\n");
+  assert.deepEqual(parseMcpResponse(sseWithServerRequest, "text/event-stream", 3).result, { ok: true });
+});
+
+test("parseMcpResponse validates JSON response id and shape when expectedId is set", () => {
+  const ok = parseMcpResponse('{"jsonrpc":"2.0","id":4,"result":{"saved":true}}', "application/json", 4);
+  assert.deepEqual(ok.result, { saved: true });
+  const err = parseMcpResponse('{"jsonrpc":"2.0","id":4,"error":{"code":-32601,"message":"missing"}}', "application/json", 4);
+  assert.equal(err.error.code, -32601);
+  assert.throws(
+    () => parseMcpResponse('{"jsonrpc":"2.0","id":5,"result":{"saved":true}}', "application/json", 4),
+    /id mismatch/i,
+  );
+  assert.throws(
+    () => parseMcpResponse('{"jsonrpc":"2.0","method":"notifications/message","params":{}}', "application/json", 4),
+    /missing matching JSON-RPC response/i,
+  );
+  assert.throws(
+    () => parseMcpResponse('{"jsonrpc":"2.0","id":4,"method":"sampling/createMessage","params":{}}', "application/json", 4),
+    /missing matching JSON-RPC response/i,
+  );
+});
+
+test("buildMatchLesson accepts get_ladder rows using bot field and rejects non-finite ratings", () => {
+  const lesson = buildMatchLesson(
+    [
+      { bot: "driftwork-armor", rating: 1410 },
+      { bot: "house-starter", rating: 1200 },
+    ],
+    "driftwork-armor",
+  );
+  assert.equal(lesson.rating, 1410);
+  assert.equal(lesson.baselineRating, 1200);
+  assert.equal(lesson.aboveBaseline, true);
+
+  const nanLesson = buildMatchLesson(
+    [
+      { bot: "driftwork-armor", rating: Number.NaN },
+      { bot: "house-starter", rating: Number.POSITIVE_INFINITY },
+    ],
+    "driftwork-armor",
+  );
+  assert.equal(nanLesson.rating, null);
+  assert.equal(nanLesson.baselineRating, null);
+  assert.equal(nanLesson.aboveBaseline, false);
+});
