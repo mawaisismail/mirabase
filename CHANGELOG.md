@@ -44,6 +44,7 @@ Template for each release. Keep the headings in this order and leave out the emp
   project that has both `CLAUDE.md` and `.claude/CLAUDE.md` stops the run before anything is sent.
 - `@mirabase/migrate` recognises a Claude Code project folder (one with a `CLAUDE.md`, `CLAUDE.local.md`,
   `.claude/CLAUDE.md` or a rule in `.claude/rules/` at its root) without being told the source.
+- `@mirabase/vercel-ai`: `examples/answer-with-citations.ts` answers with `generateText` and `streamText` through `mirabaseAnswerModel`, with no model key, and prints each cited path; without an answer model it says `answer_not_configured` and how to connect one.
 
 ### Changed
 
