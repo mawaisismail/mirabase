@@ -646,12 +646,15 @@ async function forget(context: DeveloperToolContext, input: z.output<typeof FORG
   const result = await call(context, { method: "DELETE", path: `/v2/memories/${pathSegment(input.memory_id)}` })
   if (!result.ok) return result
   const sources = Array.isArray(result.body["remaining_sources"]) ? result.body["remaining_sources"] : []
+  // An account memory is always erased: the API answers `restorable: false`, and a restore answers 404.
+  const restorable = result.body["restorable"] !== false
+  const done = restorable ? "Forgotten. It can be restored." : "Erased for good. An account memory cannot be restored."
   return {
     ok: true,
     text: sources.length === 0
-      ? "Forgotten. It can be restored."
-      : `Forgotten. It can be restored. The text it came from is still stored and searchable (${String(sources.length)} source${sources.length === 1 ? "" : "s"}).`,
-    structured: { forgotten: true, memory_id: input.memory_id, ...(sources.length === 0 ? {} : { remaining_sources: sources }) },
+      ? done
+      : `${done} The text it came from is still stored and searchable (${String(sources.length)} source${sources.length === 1 ? "" : "s"}).`,
+    structured: { forgotten: true, memory_id: input.memory_id, restorable, ...(sources.length === 0 ? {} : { remaining_sources: sources }) },
   }
 }
 
@@ -850,10 +853,10 @@ export const LEAN_MCP_TOOLS: readonly DeveloperMcpTool<LeanMcpToolName>[] = [
   }),
   leanTool({
     name: "mira_forget", title: "Forget memory", behavior: REMOVES,
-    description: "Forgets one memory; it can be restored. Erasing for good (API mode=erase) only on the user’s explicit ask. Call it only when the user says \"forget…\", or says a stored memory is wrong (then save the right statement). The text a memory was distilled from stays stored; the reply lists it.",
+    description: "Forgets one memory; it can be restored, except account memory (erased: warn the user). Erase for good (API mode=erase) only on explicit ask. Only when the user says \"forget…\" or says a memory is wrong (then save the fix). Its source text stays; the reply lists it.",
     requiredCapability: "knowledge:write", lane: "write",
     input: FORGET,
-    output: { type: "object", properties: { forgotten: BOOLEAN, memory_id: STRING, remaining_sources: ARRAY_OF_OBJECTS }, required: ["forgotten", "memory_id"] },
+    output: { type: "object", properties: { forgotten: BOOLEAN, memory_id: STRING, restorable: BOOLEAN, remaining_sources: ARRAY_OF_OBJECTS }, required: ["forgotten", "memory_id"] },
     run: forget,
   }),
   leanTool({

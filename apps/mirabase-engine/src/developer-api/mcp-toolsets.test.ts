@@ -278,6 +278,31 @@ describe("lean toolset", () => {
     expect(errorOf(await call("mira_forget", { memory_id: String(memory.structuredContent["memory_id"]) }))["code"]).toBe("not_found")
   })
 
+  test("mira_forget says that a project memory can be restored and an account memory is erased for good", async () => {
+    const project = await ok("mira_save", { kind: "memory", content: "Ship on Fridays.", space: TREE_SPACE })
+    const forgotten = await ok("mira_forget", { memory_id: String(project.structuredContent["memory_id"]) })
+    expect(forgotten.content[0]?.text).toBe("Forgotten. It can be restored.")
+    expect(forgotten.structuredContent).toMatchObject({ forgotten: true, restorable: true })
+
+    const saved = await post(on, "/v2/memories", { scope: "account", kind: "preference", text: "I like green tea" })
+    expect(saved.status).toBe(201)
+    const accountId = String(((await saved.json()) as { id: string }).id)
+    const erased = await ok("mira_forget", { memory_id: accountId })
+    expect(erased.content[0]?.text).toBe("Erased for good. An account memory cannot be restored.")
+    expect(erased.structuredContent).toMatchObject({ forgotten: true, memory_id: accountId, restorable: false })
+    const restore = await post(on, `/v2/memories/${accountId}/restore`, {})
+    expect(restore.status).toBe(404)
+  })
+
+  test("the descriptions of mira_forget, mira.memory.forget and mira.memory.restore name the account exception", async () => {
+    const lean = (await rpc("/mcp/lean", "tools/list")).result as { tools: readonly { name: string; description: string }[] }
+    expect(lean.tools.find((tool) => tool.name === "mira_forget")?.description).toContain("except account memory (erased: warn the user)")
+    const full = (await rpc("/mcp/full", "tools/list")).result as { tools: readonly { name: string; description: string }[] }
+    const description = (name: string) => full.tools.find((tool) => tool.name === name)?.description ?? ""
+    expect(description("mira.memory.forget")).toContain("Forgets one memory (an account memory is erased)")
+    expect(description("mira.memory.restore")).toContain("Erased or account memories cannot be restored.")
+  })
+
   test("a retrieval-only replica advertises only read tools", async () => {
     const retriever = fixture.appWithEnv({ ...FILE_ENV, MIRABASE_ROLE: "retriever" })
     const listed = (await rpc("/mcp/lean", "tools/list", undefined, admin.token, retriever)).result as { tools: readonly { name: string }[] }

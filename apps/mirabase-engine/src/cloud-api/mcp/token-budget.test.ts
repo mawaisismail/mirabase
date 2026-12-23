@@ -10,8 +10,9 @@ import { DIRECTORY_MAX_SPACES, spaceDirectoryLines } from "./space-directory.js"
 // The resident cost of the developer MCP: tool definitions are resent with every tool listing and the instructions on
 // every connection, so an agent pays them on every turn. These budgets fail when a change makes them grow; raise one
 // only on purpose, with the new number in the commit message; the commit history of this file has the earlier figures.
-// Last measured (cl100k): every toolset 8,921 tokens, core 4,480, core+history 7,023, core+memory 5,241,
-// lean 2,252 (2,195 before mira_save took `message` and `base_version_id` for a file's version).
+// Last measured (cl100k): every toolset 8,951 tokens, core 4,480, core+history 7,023, core+memory 5,253 (8,943 and
+// 5,245 before mira.memory.forget and mira.memory.restore said that an account memory is erased, not forgotten),
+// lean 2,260 (2,254 before mira_forget said the same; 2,195 before mira_save took `message` and `base_version_id` for a file's version).
 // Instructions (agent guide, `agent-guide.ts`): lean 259, full 743 with the knowledge layer on (777 at the largest
 // toolset subset). They grew from 220 and 600 on purpose: both now say what Mirabase is, that only `hint` fields are
 // guidance, when to look in Mirabase (from before this conversation), one save policy, and the shared citation rule.
@@ -46,10 +47,10 @@ describe("resident token budget of the developer MCP", () => {
   })
 
   test.each([
-    [undefined, 8_950],
+    [undefined, 8_960],
     [["core"], 4_530],
     [["core", "history"], 7_050],
-    [["core", "memory"], 5_250],
+    [["core", "memory"], 5_260],
   ] as const)("toolsets %j: tool list within %i tokens", (toolsets, budget) => {
     expect(tokens(availableDeveloperMcpTools(AGENT, LANES, FEATURES, LATEST, toolsets as readonly DeveloperMcpToolset[] | undefined))).toBeLessThanOrEqual(budget)
   })
