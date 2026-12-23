@@ -3,7 +3,10 @@ import {
   type IExecuteFunctions,
   type IHttpRequestMethods,
   type IHttpRequestOptions,
+  type ILoadOptionsFunctions,
+  type INode,
   type INodeExecutionData,
+  type INodeListSearchResult,
   type INodeType,
   type INodeTypeDescription,
   type JsonObject,
@@ -12,14 +15,23 @@ import {
   NodeOperationError,
 } from "n8n-workflow";
 
+import { conversationFields, conversationOperations } from "./ConversationDescription";
 import { fileFields, fileOperations } from "./FileDescription";
+import { memoryFields, memoryOperations } from "./MemoryDescription";
 import { retrievalFields, retrievalOperations } from "./RetrievalDescription";
+import { spaceFields, spaceOperations } from "./SpaceDescription";
 import { fit, REQUEST_LIMITS } from "./shared/limits";
 
 const CREDENTIAL = "mirabaseApi";
 
-/** A page of `GET /v2/spaces/{space_id}/tree` holds at most this many items. */
-const TREE_PAGE_LIMIT = 100;
+/** A page of a list (`/tree`, `/v2/spaces`, `/v2/memories`) holds at most this many items. */
+const PAGE_LIMIT = 100;
+
+/** A conversation batch holds 1 to this many messages. */
+const MAX_MESSAGES = 1000;
+
+/** A memory's text is 1 to this many characters. */
+const MAX_MEMORY_CHARS = 2000;
 
 export class Mirabase implements INodeType {
   description: INodeTypeDescription = {
@@ -29,7 +41,7 @@ export class Mirabase implements INodeType {
     group: ["transform"],
     version: 1,
     subtitle: '={{$parameter["operation"] + ": " + $parameter["resource"]}}',
-    description: "Write and read files in a Mirabase Space, search them, and answer with citations",
+    description: "Write and read files, store conversations and memories in a Mirabase Space, search them, and answer with citations",
     defaults: { name: "Mirabase" },
     inputs: [NodeConnectionTypes.Main],
     outputs: [NodeConnectionTypes.Main],
@@ -41,16 +53,29 @@ export class Mirabase implements INodeType {
         type: "options",
         noDataExpression: true,
         options: [
+          { name: "Conversation", value: "conversation" },
           { name: "File", value: "file" },
+          { name: "Memory", value: "memory" },
           { name: "Retrieval", value: "retrieval" },
+          { name: "Space", value: "space" },
         ],
         default: "file",
       },
       ...fileOperations,
       ...fileFields,
+      ...conversationOperations,
+      ...conversationFields,
+      ...memoryOperations,
+      ...memoryFields,
       ...retrievalOperations,
       ...retrievalFields,
+      ...spaceOperations,
+      ...spaceFields,
     ],
+  };
+
+  methods = {
+    listSearch: { searchSpaces },
   };
 
   async execute(this: IExecuteFunctions): Promise<INodeExecutionData[][]> {
@@ -71,8 +96,9 @@ export class Mirabase implements INodeType {
       try {
         const resource = this.getNodeParameter("resource", i) as string;
         const operation = this.getNodeParameter("operation", i) as string;
-        const results =
-          resource === "file" ? await runFile(this, i, operation, call) : await runRetrieval(this, i, operation, call);
+        const run = RESOURCES[resource];
+        if (run === undefined) throw new NodeOperationError(this.getNode(), `Unknown resource "${resource}".`, { itemIndex: i });
+        const results = await run(this, i, operation, call);
         for (const result of results) out.push({ ...result, pairedItem: { item: i } });
       } catch (error) {
         if (this.continueOnFail()) {
@@ -88,11 +114,41 @@ export class Mirabase implements INodeType {
 
 type Call = (itemIndex: number, options: Omit<IHttpRequestOptions, "baseURL">) => Promise<unknown>;
 
-/** The Space of a file operation, as a path segment: an id, `default`, or `ext:<external_id>`. */
-function spacePath(fns: IExecuteFunctions, i: number): string {
-  const space = String(fns.getNodeParameter("space", i, "default")).trim();
+type Run = (fns: IExecuteFunctions, i: number, operation: string, call: Call) => Promise<INodeExecutionData[]>;
+
+/** The Space of an operation: an id, `default`, or `ext:<external_id>`, from the picker or typed by ID. */
+function spaceOf(fns: IExecuteFunctions, i: number): string {
+  const raw = fns.getNodeParameter("space", i, "default", { extractValue: true }) as unknown;
+  const value = typeof raw === "object" && raw !== null ? (raw as { value?: unknown }).value : raw;
+  const space = String(value ?? "").trim();
   if (space === "") throw new NodeOperationError(fns.getNode(), "Space is empty: give a Space id, ext:<external id>, or default.", { itemIndex: i });
-  return encodeURIComponent(space);
+  return space;
+}
+
+/** The Space as a path segment. */
+function spacePath(fns: IExecuteFunctions, i: number): string {
+  return encodeURIComponent(spaceOf(fns, i));
+}
+
+/** Reads `GET url` page by page, following `next_cursor`, until `limit` items or the last page. */
+async function paginate(call: Call, i: number, url: string, qs: IDataObject, limit: number): Promise<IDataObject[]> {
+  const listed: IDataObject[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = (await call(i, {
+      method: "GET",
+      url,
+      qs: { ...qs, limit: Math.min(PAGE_LIMIT, limit - listed.length), ...(cursor === undefined ? {} : { cursor }) },
+    })) as { data?: IDataObject[]; next_cursor?: string | null };
+    listed.push(...(page.data ?? []));
+    cursor = page.next_cursor ?? undefined;
+  } while (cursor !== undefined && listed.length < limit);
+  return listed.slice(0, limit);
+}
+
+/** Return All, or the Limit. */
+function limitOf(fns: IExecuteFunctions, i: number): number {
+  return (fns.getNodeParameter("returnAll", i, false) as boolean) ? Number.POSITIVE_INFINITY : (fns.getNodeParameter("limit", i, 50) as number);
 }
 
 function filePath(fns: IExecuteFunctions, i: number): string {
@@ -160,19 +216,9 @@ async function runFile(fns: IExecuteFunctions, i: number, operation: string, cal
   if (operation === "list") {
     const path = String(fns.getNodeParameter("folder", i, "/")).trim() || "/";
     const recursive = fns.getNodeParameter("recursive", i, false) as boolean;
-    const returnAll = fns.getNodeParameter("returnAll", i, false) as boolean;
-    const limit = returnAll ? Number.POSITIVE_INFINITY : (fns.getNodeParameter("limit", i, 50) as number);
-    const listed: IDataObject[] = [];
-    let cursor: string | undefined;
-    do {
-      const qs: IDataObject = { path, limit: Math.min(TREE_PAGE_LIMIT, limit - listed.length) };
-      if (recursive) qs.recursive = true;
-      if (cursor !== undefined) qs.cursor = cursor;
-      const page = (await call(i, { method: "GET", url: `/v2/spaces/${space}/tree`, qs })) as { data?: IDataObject[]; next_cursor?: string };
-      listed.push(...(page.data ?? []));
-      cursor = page.next_cursor;
-    } while (cursor !== undefined && listed.length < limit);
-    return listed.slice(0, limit).map((node) => ({ json: node }));
+    const qs: IDataObject = { path, ...(recursive ? { recursive: true } : {}) };
+    const listed = await paginate(call, i, `/v2/spaces/${space}/tree`, qs, limitOf(fns, i));
+    return listed.map((node) => ({ json: node }));
   }
 
   if (operation === "delete") {
@@ -226,6 +272,175 @@ async function runRetrieval(fns: IExecuteFunctions, i: number, operation: string
   throw new NodeOperationError(fns.getNode(), `Unknown retrieval operation "${operation}".`, { itemIndex: i });
 }
 
+async function runConversation(fns: IExecuteFunctions, i: number, operation: string, call: Call): Promise<INodeExecutionData[]> {
+  if (operation !== "store") throw new NodeOperationError(fns.getNode(), `Unknown conversation operation "${operation}".`, { itemIndex: i });
+  const space = spacePath(fns, i);
+  const sessionId = String(fns.getNodeParameter("sessionId", i)).trim();
+  if (sessionId === "") throw new NodeOperationError(fns.getNode(), "Session ID is empty.", { itemIndex: i });
+  const messages = messagesOf(fns, i);
+  const options = fns.getNodeParameter("conversationOptions", i, {}) as {
+    title?: string;
+    memoryInstructions?: string;
+    memoryOutputLanguage?: string;
+    memoryExclude?: boolean;
+    redactSecrets?: boolean;
+    waitSeconds?: number;
+    waitForMemories?: boolean;
+  };
+  const body: IDataObject = { kind: "conversation", session_id: sessionId, messages };
+  if (options.title) body.title = options.title;
+  if (options.memoryInstructions) body.memory_instructions = options.memoryInstructions;
+  if (options.memoryOutputLanguage) body.memory_output_language = options.memoryOutputLanguage;
+  if (options.memoryExclude !== undefined) body.memory_exclude = options.memoryExclude;
+  if (options.redactSecrets !== undefined) body.redact_secrets = options.redactSecrets;
+  const headers: IDataObject = {};
+  if (options.waitSeconds !== undefined && options.waitSeconds > 0) {
+    const wait = Math.min(10, Math.round(options.waitSeconds));
+    headers.Prefer = options.waitForMemories ? `wait=${wait}; for=memories` : `wait=${wait}`;
+  }
+  const response = await call(i, { method: "POST", url: `/v2/spaces/${space}/ingest`, body, headers });
+  return [{ json: response as IDataObject }];
+}
+
+/** The batch's messages, from the fields or from JSON, checked before any request. */
+function messagesOf(fns: IExecuteFunctions, i: number): IDataObject[] {
+  const input = fns.getNodeParameter("messagesInput", i, "fields") as "fields" | "json";
+  let messages: unknown;
+  if (input === "json") {
+    const raw = fns.getNodeParameter("messagesJson", i, "[]") as unknown;
+    try {
+      messages = typeof raw === "string" ? JSON.parse(raw) : raw;
+    } catch {
+      throw new NodeOperationError(fns.getNode(), "Messages (JSON) is not valid JSON.", { itemIndex: i });
+    }
+  } else {
+    const ui = fns.getNodeParameter("messagesUi", i, {}) as { message?: { role: string; content: string }[] };
+    messages = (ui.message ?? []).map(({ role, content }) => ({ role, content }));
+  }
+  if (!Array.isArray(messages)) throw new NodeOperationError(fns.getNode(), "Messages must be an array of { role, content }.", { itemIndex: i });
+  if (messages.length === 0 || messages.length > MAX_MESSAGES) {
+    throw new NodeOperationError(fns.getNode(), `A batch holds 1 to ${MAX_MESSAGES} messages: got ${messages.length}.`, { itemIndex: i });
+  }
+  messages.forEach((message, index) => {
+    const role = (message as { role?: unknown } | null)?.role;
+    if (typeof role !== "string" || role.trim() === "") {
+      throw new NodeOperationError(fns.getNode(), `Message ${index + 1} has no role.`, { itemIndex: i });
+    }
+  });
+  return messages as IDataObject[];
+}
+
+async function runMemory(fns: IExecuteFunctions, i: number, operation: string, call: Call): Promise<INodeExecutionData[]> {
+  if (operation === "create") {
+    const scope = fns.getNodeParameter("scope", i) as "project" | "agent" | "account";
+    const text = String(fns.getNodeParameter("text", i)).trim();
+    if (text === "") throw new NodeOperationError(fns.getNode(), "Text is empty.", { itemIndex: i });
+    if (text.length > MAX_MEMORY_CHARS) {
+      throw new NodeOperationError(fns.getNode(), `A memory is at most ${MAX_MEMORY_CHARS} characters: got ${text.length}.`, { itemIndex: i });
+    }
+    const options = fns.getNodeParameter("memoryOptions", i, {}) as { appliesWhen?: string; pinned?: boolean };
+    const body: IDataObject = { scope, kind: fns.getNodeParameter("kind", i) as string, text };
+    if (scope !== "account") body.space_id = spaceOf(fns, i);
+    const appliesWhen = (options.appliesWhen ?? "").split(",").map((cue) => cue.trim()).filter((cue) => cue !== "");
+    if (appliesWhen.length > 0) body.applies_when = appliesWhen;
+    if (options.pinned !== undefined) body.pinned = options.pinned;
+    return [{ json: (await call(i, { method: "POST", url: "/v2/memories", body })) as IDataObject }];
+  }
+
+  if (operation === "list") {
+    const filters = fns.getNodeParameter("memoryFilters", i, {}) as {
+      scope?: string;
+      space?: string;
+      status?: string;
+      kind?: string;
+      entryId?: string;
+      q?: string;
+    };
+    const qs: IDataObject = {};
+    if (filters.scope) qs.scope = filters.scope;
+    if (filters.space?.trim()) qs.space_id = filters.space.trim();
+    if (filters.status) qs.status = filters.status;
+    if (filters.kind?.trim()) qs.kind = filters.kind.trim();
+    if (filters.entryId?.trim()) qs.entry_id = filters.entryId.trim();
+    if (filters.q?.trim()) qs.q = filters.q.trim();
+    const listed = await paginate(call, i, "/v2/memories", qs, limitOf(fns, i));
+    return listed.map((memory) => ({ json: memory }));
+  }
+
+  if (operation === "forget") {
+    const memoryId = String(fns.getNodeParameter("memoryId", i)).trim();
+    if (memoryId === "") throw new NodeOperationError(fns.getNode(), "Memory ID is empty.", { itemIndex: i });
+    const mode = fns.getNodeParameter("mode", i, "forget") as "forget" | "erase";
+    const response = await call(i, {
+      method: "DELETE",
+      url: `/v2/memories/${encodeURIComponent(memoryId)}`,
+      ...(mode === "erase" ? { qs: { mode } } : {}),
+    });
+    return [{ json: response as IDataObject }];
+  }
+
+  throw new NodeOperationError(fns.getNode(), `Unknown memory operation "${operation}".`, { itemIndex: i });
+}
+
+async function runSpace(fns: IExecuteFunctions, i: number, operation: string, call: Call): Promise<INodeExecutionData[]> {
+  if (operation === "list") {
+    const listed = await paginate(call, i, "/v2/spaces", {}, limitOf(fns, i));
+    return listed.map((space) => ({ json: space }));
+  }
+
+  if (operation === "create") {
+    const name = String(fns.getNodeParameter("name", i)).trim();
+    if (name === "") throw new NodeOperationError(fns.getNode(), "Name is empty.", { itemIndex: i });
+    const options = fns.getNodeParameter("spaceOptions", i, {}) as { description?: string; externalId?: string };
+    const body: IDataObject = { name };
+    if (options.description) body.description = options.description;
+    if (options.externalId?.trim()) body.external_id = options.externalId.trim();
+    return [{ json: (await call(i, { method: "POST", url: "/v2/spaces", body })) as IDataObject }];
+  }
+
+  if (operation === "findByExternalId") {
+    const externalId = String(fns.getNodeParameter("externalId", i)).trim();
+    if (externalId === "") throw new NodeOperationError(fns.getNode(), "External ID is empty.", { itemIndex: i });
+    const page = (await call(i, { method: "GET", url: "/v2/spaces", qs: { external_id: externalId } })) as { data?: IDataObject[] };
+    const space = page.data?.[0];
+    return space === undefined ? [] : [{ json: space }];
+  }
+
+  throw new NodeOperationError(fns.getNode(), `Unknown space operation "${operation}".`, { itemIndex: i });
+}
+
+const RESOURCES: Record<string, Run> = {
+  conversation: runConversation,
+  file: runFile,
+  memory: runMemory,
+  retrieval: runRetrieval,
+  space: runSpace,
+};
+
+/** The Space picker: the Spaces the key can see, a page at a time, filtered by name, ID or external ID. */
+async function searchSpaces(this: ILoadOptionsFunctions, filter?: string, paginationToken?: string): Promise<INodeListSearchResult> {
+  const credentials = await this.getCredentials(CREDENTIAL);
+  const baseURL = String(credentials.baseUrl ?? "").replace(/\/+$/, "");
+  const qs: IDataObject = { limit: PAGE_LIMIT, ...(paginationToken ? { cursor: paginationToken } : {}) };
+  let page: { data?: { id: string; name?: string; external_id?: string | null; is_default?: boolean }[]; next_cursor?: string | null };
+  try {
+    page = (await this.helpers.httpRequestWithAuthentication.call(this, CREDENTIAL, {
+      method: "GET",
+      baseURL,
+      url: "/v2/spaces",
+      qs,
+      json: true,
+    })) as typeof page;
+  } catch (error) {
+    throw apiError(this, error, 0);
+  }
+  const needle = filter?.trim().toLowerCase() ?? "";
+  const results = (page.data ?? [])
+    .filter((space) => needle === "" || [space.name, space.id, space.external_id].some((value) => value?.toLowerCase().includes(needle)))
+    .map((space) => ({ name: `${space.name || space.id}${space.is_default ? " (default)" : ""}`, value: space.id }));
+  return { results, ...(page.next_cursor ? { paginationToken: page.next_cursor } : {}) };
+}
+
 function parseJson(response: unknown): IDataObject {
   if (typeof response === "string") return JSON.parse(response) as IDataObject;
   if (Buffer.isBuffer(response)) return JSON.parse(response.toString("utf8")) as IDataObject;
@@ -236,7 +451,7 @@ function parseJson(response: unknown): IDataObject {
  * The API's own error (`{ "error": { "code", "message", ... } }`) as the node's error, so the editor shows Mirabase's
  * message and code, not only the HTTP status.
  */
-function apiError(fns: IExecuteFunctions, error: unknown, itemIndex: number): NodeApiError {
+function apiError(fns: { getNode(): INode }, error: unknown, itemIndex: number): NodeApiError {
   // n8n's httpRequestWithAuthentication wraps the HTTP error in a NodeApiError with no `response`; the error with
   // Mirabase's body is its cause.
   if (error instanceof NodeApiError && error.cause !== undefined) error = error.cause;

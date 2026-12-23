@@ -25,6 +25,8 @@ Template for each release. Keep the headings in this order and leave out the emp
 
 ### Added
 
+- `@mirabase/n8n-nodes-mirabase`: the Conversation (store a batch of turns), Memory (create, list, forget) and Space
+  (list, create, find by external ID) resources, and a Space picker that loads the key's Spaces from `/v2/spaces` (#226).
 - Examples: `examples/subagent-handoff` uses hooks and one script with no dependencies to save Claude Code and Codex subagent reports in one Space and pass them to the next subagent. `examples/langgraph-to-openai-agents` hands work from a LangGraph agent to an OpenAI Agents SDK agent and sends the plan back when the research it was based on changes. Neither needs an engine or a key to try.
 
 ### Changed

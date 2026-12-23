@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { MirabaseApi } from "../credentials/MirabaseApi.credentials";
 import { Mirabase } from "../nodes/Mirabase/Mirabase.node";
 import { REQUEST_LIMITS } from "../nodes/Mirabase/shared/limits";
-import { API_KEY, apiError, binaryItem, FakeDeveloperServer, run } from "./harness";
+import { API_KEY, apiError, binaryItem, FakeDeveloperServer, pickedSpace, run, searchSpaces } from "./harness";
 
 let server: FakeDeveloperServer;
 
@@ -316,5 +316,249 @@ describe("errors", () => {
       { json: { error: "rate_limited happened" }, pairedItem: { item: 0 } },
       { json: hit(1, "Ship on Friday."), pairedItem: { item: 1 } },
     ]);
+  });
+});
+
+describe("space picker", () => {
+  test("a Space picked from the list is used as the Space", async () => {
+    server.route("DELETE", "/v2/spaces/spc_7/files", { json: { deleted: true } });
+    await run(server.url, { resource: "file", operation: "delete", space: pickedSpace("spc_7"), path: "/a.md" });
+    expect(server.to("DELETE", "/v2/spaces/spc_7/files")).toHaveLength(1);
+  });
+
+  test("lists the Spaces the key can see, marks the default, and filters by name, ID or external ID", async () => {
+    const spaces = [
+      { id: "spc_1", name: "Team docs", is_default: true },
+      { id: "spc_2", name: "Support", external_id: "acme" },
+      { id: "spc_3", name: "Research" },
+    ];
+    server.route("GET", "/v2/spaces", { json: { data: spaces } });
+
+    const all = await searchSpaces(server.url);
+    expect(all.result).toEqual({
+      results: [
+        { name: "Team docs (default)", value: "spc_1" },
+        { name: "Support", value: "spc_2" },
+        { name: "Research", value: "spc_3" },
+      ],
+    });
+    expect(server.to("GET", "/v2/spaces")[0]?.headers.authorization).toBe(`Bearer ${API_KEY}`);
+    expect(server.to("GET", "/v2/spaces")[0]?.query.get("limit")).toBe("100");
+
+    expect((await searchSpaces(server.url, "ACME")).result.results).toEqual([{ name: "Support", value: "spc_2" }]);
+    expect((await searchSpaces(server.url, "spc_3")).result.results).toEqual([{ name: "Research", value: "spc_3" }]);
+  });
+
+  test("hands the next cursor to the editor, and sends it back for the next page", async () => {
+    server
+      .queue("GET", "/v2/spaces", { json: { data: [{ id: "spc_1", name: "A" }], next_cursor: "c2" } })
+      .queue("GET", "/v2/spaces", { json: { data: [{ id: "spc_2", name: "B" }] } });
+
+    const first = await searchSpaces(server.url);
+    expect(first.result.paginationToken).toBe("c2");
+    const second = await searchSpaces(server.url, undefined, "c2");
+    expect(second.result).toEqual({ results: [{ name: "B", value: "spc_2" }] });
+    expect(server.to("GET", "/v2/spaces")[1]?.query.get("cursor")).toBe("c2");
+  });
+
+  test("a failed search shows Mirabase's message", async () => {
+    server.route("GET", "/v2/spaces", apiError(401, "invalid_api_key"));
+    await expect(searchSpaces(server.url)).rejects.toThrow("invalid_api_key happened");
+  });
+});
+
+describe("conversation", () => {
+  const ingestReceipt = { entry_id: "ent_9", version_id: "ver_9", job_id: "job_9", deduplicated: false };
+
+  test("store sends the turns as one conversation batch to the Space's ingest", async () => {
+    server.route("POST", "/v2/spaces/spc_7/ingest", { status: 202, json: ingestReceipt });
+    const { items } = await run(server.url, {
+      resource: "conversation",
+      operation: "store",
+      space: pickedSpace("spc_7"),
+      sessionId: "slack-C1-1700000000.1",
+      messagesInput: "fields",
+      messagesUi: {
+        message: [
+          { role: "user", content: "Where is the onboarding doc?" },
+          { role: "assistant", content: "In /handbook/onboarding.md [c1]." },
+        ],
+      },
+      conversationOptions: { title: "Onboarding question", memoryInstructions: "Remember team preferences only", redactSecrets: true },
+    });
+
+    const [request] = server.to("POST", "/v2/spaces/spc_7/ingest");
+    expect(json(request?.body ?? Buffer.alloc(0))).toEqual({
+      kind: "conversation",
+      session_id: "slack-C1-1700000000.1",
+      messages: [
+        { role: "user", content: "Where is the onboarding doc?" },
+        { role: "assistant", content: "In /handbook/onboarding.md [c1]." },
+      ],
+      title: "Onboarding question",
+      memory_instructions: "Remember team preferences only",
+      redact_secrets: true,
+    });
+    expect(request?.headers.prefer).toBeUndefined();
+    expect(items).toEqual([{ json: ingestReceipt, pairedItem: { item: 0 } }]);
+  });
+
+  test("store takes the messages as JSON, as chat APIs write them, and waits for memories when asked", async () => {
+    server.route("POST", "/v2/spaces/default/ingest", { status: 202, json: ingestReceipt });
+    const messages = [
+      { role: "system", content: "You are helpful." },
+      { role: "user", content: [{ type: "text", text: "Hi" }] },
+    ];
+    await run(server.url, {
+      resource: "conversation",
+      operation: "store",
+      sessionId: "chat-1",
+      messagesInput: "json",
+      messagesJson: JSON.stringify(messages),
+      conversationOptions: { waitSeconds: 30, waitForMemories: true, memoryExclude: false },
+    });
+
+    const [request] = server.to("POST", "/v2/spaces/default/ingest");
+    expect(json(request?.body ?? Buffer.alloc(0))).toEqual({ kind: "conversation", session_id: "chat-1", messages, memory_exclude: false });
+    expect(request?.headers.prefer).toBe("wait=10; for=memories");
+  });
+
+  test.each([
+    ["no messages", { messagesInput: "fields", messagesUi: {} }, "A batch holds 1 to 1000 messages: got 0."],
+    ["JSON that does not parse", { messagesInput: "json", messagesJson: "[{" }, "Messages (JSON) is not valid JSON."],
+    ["JSON that is not an array", { messagesInput: "json", messagesJson: '{"role":"user"}' }, "Messages must be an array"],
+    ["a message without a role", { messagesInput: "json", messagesJson: '[{"content":"hi"}]' }, "Message 1 has no role."],
+    ["more than 1000 messages", { messagesInput: "json", messagesJson: JSON.stringify(Array(1001).fill({ role: "user", content: "x" })) }, "got 1001"],
+  ])("store refuses %s before any request", async (_, parameters, message) => {
+    await expect(run(server.url, { resource: "conversation", operation: "store", sessionId: "s", ...parameters })).rejects.toThrow(message);
+    expect(server.requests).toHaveLength(0);
+  });
+
+  test("store refuses an empty session ID before any request", async () => {
+    await expect(
+      run(server.url, { resource: "conversation", operation: "store", sessionId: "  ", messagesInput: "json", messagesJson: '[{"role":"user"}]' }),
+    ).rejects.toThrow("Session ID is empty.");
+    expect(server.requests).toHaveLength(0);
+  });
+});
+
+describe("memory", () => {
+  const memory = { id: "mem_1", scope: "project", kind: "decision", text: "Ship on Fridays.", status: "confirmed" };
+
+  test("create sends a project memory with its Space, cues and pin", async () => {
+    server.route("POST", "/v2/memories", { status: 201, json: memory });
+    const { items } = await run(server.url, {
+      resource: "memory",
+      operation: "create",
+      scope: "project",
+      space: pickedSpace("spc_7"),
+      kind: "decision",
+      text: "  Ship on Fridays. ",
+      memoryOptions: { appliesWhen: "plan a release, , schedule a deploy", pinned: true },
+    });
+
+    expect(json(server.to("POST", "/v2/memories")[0]?.body ?? Buffer.alloc(0))).toEqual({
+      scope: "project",
+      kind: "decision",
+      text: "Ship on Fridays.",
+      space_id: "spc_7",
+      applies_when: ["plan a release", "schedule a deploy"],
+      pinned: true,
+    });
+    expect(items[0]?.json).toEqual(memory);
+  });
+
+  test("create sends an account memory without a Space", async () => {
+    server.route("POST", "/v2/memories", { status: 201, json: { ...memory, scope: "account" } });
+    await run(server.url, { resource: "memory", operation: "create", scope: "account", kind: "role", text: "Team lead" });
+    expect(json(server.to("POST", "/v2/memories")[0]?.body ?? Buffer.alloc(0))).toEqual({ scope: "account", kind: "role", text: "Team lead" });
+  });
+
+  test.each([
+    ["empty text", "  ", "Text is empty."],
+    ["text over 2000 characters", "x".repeat(2001), "A memory is at most 2000 characters: got 2001."],
+  ])("create refuses %s before any request", async (_, text, message) => {
+    await expect(run(server.url, { resource: "memory", operation: "create", scope: "agent", kind: "preference", text })).rejects.toThrow(message);
+    expect(server.requests).toHaveLength(0);
+  });
+
+  test("list sends the filters and follows the pages up to the limit", async () => {
+    server
+      .queue("GET", "/v2/memories", { json: { data: [memory, { ...memory, id: "mem_2" }], next_cursor: "c2" } })
+      .queue("GET", "/v2/memories", { json: { data: [{ ...memory, id: "mem_3" }, { ...memory, id: "mem_4" }], next_cursor: "c3" } });
+    const { items } = await run(server.url, {
+      resource: "memory",
+      operation: "list",
+      memoryFilters: { scope: "project", space: "default", status: "confirmed", kind: "decision", entryId: "ent_9", q: "friday" },
+      returnAll: false,
+      limit: 3,
+    });
+
+    const [first, second] = server.to("GET", "/v2/memories");
+    expect(Object.fromEntries(first?.query ?? [])).toEqual({
+      scope: "project",
+      space_id: "default",
+      status: "confirmed",
+      kind: "decision",
+      entry_id: "ent_9",
+      q: "friday",
+      limit: "3",
+    });
+    expect(second?.query.get("cursor")).toBe("c2");
+    expect(second?.query.get("limit")).toBe("1");
+    expect(items.map((item) => item.json.id)).toEqual(["mem_1", "mem_2", "mem_3"]);
+  });
+
+  test("forget hides the memory, and erase asks for it to be removed for good", async () => {
+    const receipt = { id: "mem_1", status: "forgotten", restorable: true };
+    server.route("DELETE", "/v2/memories/mem_1", { json: receipt });
+
+    const { items } = await run(server.url, { resource: "memory", operation: "forget", memoryId: "mem_1", mode: "forget" });
+    await run(server.url, { resource: "memory", operation: "forget", memoryId: "mem_1", mode: "erase" });
+
+    const [forget, erase] = server.to("DELETE", "/v2/memories/mem_1");
+    expect(forget?.query.has("mode")).toBe(false);
+    expect(erase?.query.get("mode")).toBe("erase");
+    expect(items[0]?.json).toEqual(receipt);
+  });
+});
+
+describe("space", () => {
+  const space = { id: "spc_9", name: "Customer acme", external_id: "acme", is_default: false };
+
+  test("list returns every Space with Return All", async () => {
+    server
+      .queue("GET", "/v2/spaces", { json: { data: [{ id: "spc_1" }], next_cursor: "c2" } })
+      .queue("GET", "/v2/spaces", { json: { data: [{ id: "spc_2" }], next_cursor: null } });
+    const { items } = await run(server.url, { resource: "space", operation: "list", returnAll: true });
+    expect(items.map((item) => item.json.id)).toEqual(["spc_1", "spc_2"]);
+    expect(server.to("GET", "/v2/spaces")[0]?.query.get("limit")).toBe("100");
+  });
+
+  test("create sends the name, description and external ID", async () => {
+    server.route("POST", "/v2/spaces", { status: 201, json: space });
+    const { items } = await run(server.url, {
+      resource: "space",
+      operation: "create",
+      name: "Customer acme",
+      spaceOptions: { description: "Support docs for acme", externalId: " acme " },
+    });
+    expect(json(server.to("POST", "/v2/spaces")[0]?.body ?? Buffer.alloc(0))).toEqual({
+      name: "Customer acme",
+      description: "Support docs for acme",
+      external_id: "acme",
+    });
+    expect(items[0]?.json).toEqual(space);
+  });
+
+  test("find by external ID returns the Space, or no item when there is none", async () => {
+    server.queue("GET", "/v2/spaces", { json: { data: [space] } }).queue("GET", "/v2/spaces", { json: { data: [] } });
+
+    const found = await run(server.url, { resource: "space", operation: "findByExternalId", externalId: "acme" });
+    const missing = await run(server.url, { resource: "space", operation: "findByExternalId", externalId: "nobody" });
+
+    expect(server.to("GET", "/v2/spaces")[0]?.query.get("external_id")).toBe("acme");
+    expect(found.items).toEqual([{ json: space, pairedItem: { item: 0 } }]);
+    expect(missing.items).toEqual([]);
   });
 });

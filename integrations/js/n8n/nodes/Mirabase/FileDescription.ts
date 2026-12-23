@@ -1,5 +1,7 @@
 import type { INodeProperties } from "n8n-workflow";
 
+import { spaceLocator } from "./SpaceDescription";
+
 const forFile = (operation: string[]) => ({ show: { resource: ["file"], operation } });
 
 export const fileOperations: INodeProperties[] = [
@@ -20,15 +22,7 @@ export const fileOperations: INodeProperties[] = [
 ];
 
 export const fileFields: INodeProperties[] = [
-  {
-    displayName: "Space",
-    name: "space",
-    type: "string",
-    default: "default",
-    required: true,
-    displayOptions: { show: { resource: ["file"] } },
-    description: "A Space ID, ext:&lt;external ID&gt; for the Space that carries your own ID, or default for your default Space",
-  },
+  spaceLocator({ show: { resource: ["file"] } }),
   {
     displayName: "Path",
     name: "path",
