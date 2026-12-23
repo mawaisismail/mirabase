@@ -562,11 +562,20 @@ async function scrubTombstone(
  */
 export const PURGE_LOCK_WAIT_MS = 15_000
 
+/**
+ * Limit for the one request that waits on the per-tenant purge lock: forgetting an account memory
+ * (`memory-store/deletion.ts`). By then the forget is committed and has queued a background purge of the same entry,
+ * which often holds the lock for a moment; failing at once told the caller that a forget which had taken effect failed.
+ * The request holds no locks while it waits, so waiting cannot form a cycle. Past the limit it is still a retryable 409.
+ */
+export const COMMITTED_FORGET_PURGE_LOCK_WAIT_MS = 5_000
+
 export type PurgeLockOptions = {
   /**
    * How long to wait for the per-tenant purge lock. Absent or 0: no wait, contention is 409 `operation_in_progress` at
-   * once; all synchronous request paths use this. Greater than 0: wait up to this limit, then throw
-   * `ContendedRetryError`; background jobs only.
+   * once; synchronous request paths use this. Greater than 0: wait up to this limit, then throw `ContendedRetryError`
+   * (a retryable 409 in a request); background jobs, and the forget of an account memory after it is committed
+   * (`COMMITTED_FORGET_PURGE_LOCK_WAIT_MS`).
    */
   readonly lockWaitMs?: number
 }
@@ -630,7 +639,8 @@ export async function completeRelationalPurge(
     //
     // A background job that cannot take the lock waits, up to a limit (`waitForPurgeLock`), instead of failing. Waiting
     // cannot form a cycle: the waiter holds only the shared lifecycle write fence, which the lock holder also holds,
-    // and no row lock yet. Request paths pass no `lockWaitMs` and return 409 at once (`PurgeLockOptions`).
+    // and no row lock yet. Request paths pass no `lockWaitMs` and return 409 at once, except the forget of an account
+    // memory, which is already committed and holds nothing (`PurgeLockOptions`).
     if (!options.tenantLifecycleFenceHeld) {
       await guardTenantLifecycleWrite(tx, purge.tenant)
       // The rows and zero-residue proof belong to this relation namespace.

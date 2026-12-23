@@ -8,6 +8,7 @@ import type { Engine } from "../engine.js"
 import { EngineError } from "../engine-error.js"
 import { deleteEntryInTransaction } from "../entries/entries.js"
 import { purgeEntryClosure } from "../lifecycle/purge.js"
+import { COMMITTED_FORGET_PURGE_LOCK_WAIT_MS } from "../lifecycle/purge-relational.js"
 import { deleteUnreferencedObservations } from "../memory/observations.js"
 import { dropMemoryProvenance } from "../memory/provenance.js"
 import type { AccountMemoryForgetReceipt } from "./contract.js"
@@ -188,7 +189,13 @@ async function removeMemory(
   // The owner-facing forget receipt is returned only after the existing physical
   // closure has removed source bytes and external projections. A provider failure
   // remains an error; the committed tombstone already prevents further serving.
-  for (const entryId of entries) await purgeEntryClosure(scoped, auth.tenant_id, entryId)
+  // The forget above queued a background purge of the same entry, which can hold the
+  // tenant's purge lock right now, as can another forget's. This request holds no
+  // locks, so it waits a moment for the lock instead of reporting a forget that has
+  // taken effect as failed.
+  for (const entryId of entries) {
+    await purgeEntryClosure(scoped, auth.tenant_id, entryId, { lockWaitMs: COMMITTED_FORGET_PURGE_LOCK_WAIT_MS })
+  }
   if (entries.length > 0)
     await scoped.db.transaction(async (tx) => {
       await authorizeAccountMemory(tx, auth, true)

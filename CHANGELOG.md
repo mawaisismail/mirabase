@@ -35,6 +35,10 @@ Template for each release. Keep the headings in this order and leave out the emp
 
 ### Fixed
 
+- Forgetting an account memory no longer answers 409 `operation_in_progress` when the forget has taken effect and
+  only its erase had to wait for another purge of the tenant, often its own background purge. The request now waits up
+  to 5 seconds for the purge lock; past that it is still a retryable 409, and the API reference of
+  `DELETE /v2/memories/{memory_id}` now says so (#516).
 - **Self-hosting**: `./scripts/self-host.sh agent --starter` now reports that there is no root key to read when Docker is
   not running. Before, it failed with exit code 1 and no message.
 

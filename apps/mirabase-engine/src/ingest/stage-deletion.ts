@@ -139,8 +139,8 @@ export async function cleanupInTransaction(tx: Transaction, engine: Engine, job:
 
 export async function runPurge(engine: Engine, job: JobRow): Promise<void> {
   // Purges of one tenant are serialized. A background job waits on the lock and, on timeout, returns to the queue
-  // without consuming attempts (`PURGE_LOCK_WAIT_MS`). Only this path waits: the synchronous request path passes no
-  // wait and gets a 409 on conflict.
+  // without consuming attempts (`PURGE_LOCK_WAIT_MS`). Request paths pass no wait and get a 409 on conflict, except the
+  // forget of an account memory, which waits briefly (`COMMITTED_FORGET_PURGE_LOCK_WAIT_MS`).
   await purgeEntryClosure(engine, job.tenant, job.entry_id, { lockWaitMs: PURGE_LOCK_WAIT_MS })
   await commitFencedJob(engine.db, job, () => Promise.resolve())
 }
