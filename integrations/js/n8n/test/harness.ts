@@ -8,8 +8,10 @@ import {
   type IDataObject,
   type IExecuteFunctions,
   type IHttpRequestOptions,
+  type ILoadOptionsFunctions,
   type INode,
   type INodeExecutionData,
+  type INodeListSearchResult,
   type JsonObject,
   NodeApiError,
 } from "n8n-workflow";
@@ -109,9 +111,11 @@ export async function run(
     getInputData: () => input,
     getNode: () => NODE,
     getCredentials: async () => credentials,
-    getNodeParameter: (name: string, _item: number, fallback?: unknown) => {
+    getNodeParameter: (name: string, _item: number, fallback?: unknown, options?: { extractValue?: boolean }) => {
       const value = parameterOf(parameters, name, fallback);
       if (value === undefined) throw new Error(`No parameter "${name}" and no default`);
+      // A resource locator's value is `{ __rl, mode, value }`; n8n hands over `value` alone with `extractValue`.
+      if (options?.extractValue && typeof value === "object" && value !== null && "__rl" in value) return (value as unknown as { value: unknown }).value;
       return value;
     },
     continueOnFail: () => options.continueOnFail ?? false,
@@ -143,6 +147,38 @@ export async function run(
   const [items] = await new Mirabase().execute.call(fns);
   return { items: items ?? [], sent };
 }
+
+/**
+ * Runs the Space picker's search as the editor does: a stand-in for `ILoadOptionsFunctions` with the same credential
+ * and request helper as `run`.
+ */
+export async function searchSpaces(
+  baseUrl: string,
+  filter?: string,
+  paginationToken?: string,
+): Promise<{ result: INodeListSearchResult; sent: IHttpRequestOptions[] }> {
+  const credentials: IDataObject = { apiKey: API_KEY, baseUrl };
+  const sent: IHttpRequestOptions[] = [];
+  const fns = {
+    getNode: () => NODE,
+    getCredentials: async () => credentials,
+    helpers: {
+      httpRequestWithAuthentication: async (_credential: string, request: IHttpRequestOptions) => {
+        sent.push(request);
+        try {
+          return await send(request, credentials);
+        } catch (error) {
+          throw new NodeApiError(NODE, error as JsonObject);
+        }
+      },
+    },
+  } as unknown as ILoadOptionsFunctions;
+  const result = await new Mirabase().methods.listSearch.searchSpaces.call(fns, filter, paginationToken);
+  return { result, sent };
+}
+
+/** A Space picked from the list, as the editor stores a resource locator. */
+export const pickedSpace = (value: string) => ({ __rl: true, mode: "list", value });
 
 /** An input item that carries a file under `data`, as a Read Binary File node would hand it over. */
 export const binaryItem = (content: string, mimeType: string, fileName: string): INodeExecutionData => ({
