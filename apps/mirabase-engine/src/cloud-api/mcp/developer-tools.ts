@@ -1180,7 +1180,7 @@ export const DEVELOPER_MCP_TOOLS: readonly DeveloperMcpTool[] = [
   }),
   developerTool({
     name: "mira.memory.forget", title: "Forget memory", behavior: REMOVES, group: "memory",
-    description: "Forgets one memory; mira.memory.restore undoes it. Only when the user says \"forget…\" or \"delete that memory\": find, show, ask first. Permanent erase is API-only, on explicit ask. Offer mira.entries.delete for remaining_sources. To fix one, use mira.memory.correct.",
+    description: "Forgets one memory (an account memory is erased); mira.memory.restore undoes it. Only when the user says \"forget…\" or \"delete that memory\": find, show, ask first. Permanent erase is API-only, on explicit ask. Offer mira.entries.delete for remaining_sources. To fix one, use mira.memory.correct.",
     requiredCapability: "knowledge:write", lane: "write",
     input: z.object({ memory_id: Id.describe("id from mira.memory.list.") }).strict(),
     run: (context, input) => forward(context, { method: "DELETE", path: `/v2/memories/${pathSegment(input.memory_id)}` }),
@@ -1315,7 +1315,7 @@ export const DEVELOPER_MCP_TOOLS: readonly DeveloperMcpTool[] = [
   }),
   developerTool({
     name: "mira.memory.restore", title: "Restore forgotten memory", behavior: UPDATES, group: "memory",
-    description: "Restores a memory forgotten via mira.memory.forget (and what was forgotten with it) when the user regrets forgetting. Find the id via mira.memory.list status forgotten. Erased memories cannot be restored. A project memory also needs memory:confirm.",
+    description: "Restores a memory forgotten via mira.memory.forget (and what was forgotten with it) when the user regrets forgetting. Find the id via mira.memory.list status forgotten. Erased or account memories cannot be restored. A project memory also needs memory:confirm.",
     requiredCapability: "knowledge:write", lane: "write",
     input: z.object({ memory_id: Id.describe("id from mira.memory.list status forgotten, or mira.memory.forget.") }).strict(),
     run: (context, input) => forward(context, { method: "POST", path: `/v2/memories/${pathSegment(input.memory_id)}/restore` }),

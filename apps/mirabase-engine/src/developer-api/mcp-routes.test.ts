@@ -489,6 +489,16 @@ describe("instructions for agents", () => {
     expect(none).not.toContain("kind progress")
   })
 
+  test("the forget line says that an account memory is erased for good, only to a key that can write one", async () => {
+    const forgetLine = (text: string): string => text.split("\n").find((line) => line.startsWith("- Forget only if asked:")) ?? ""
+    const narrowed = await fixture.seedKey({ principalId: "principal-alice", allowedSpaceIds: [TREE_SPACE] })
+    const withAccount = forgetLine(await instructionsOf(admin.token))
+    expect(withAccount).toContain("mira.memory.forget (undo: mira.memory.restore; an account memory is erased for good instead)")
+    const withoutAccount = forgetLine(await instructionsOf(narrowed.token))
+    expect(withoutAccount).toContain("mira.memory.forget (undo: mira.memory.restore)")
+    expect(withoutAccount).not.toContain("account memory")
+  })
+
   test("a key with a metadata scope: instructions mention only usable tools, and the list matches the real routes", async () => {
     const issued = await app.request("/v2/api-keys", {
       method: "POST", headers: keyHeaders(admin.token),

@@ -78,7 +78,7 @@ function memoryLines(auth: AuthContext, canIngest: boolean, canCorrect: boolean,
   return [
     `- ${SAVE_RULE} Tool: mira.memory.remember, after checking mira.memory.list.`,
     ...(change === undefined ? [] : [change]),
-    ...(canForget ? [`- Forget only if asked: show the memory and ask first, then mira.memory.forget (undo: mira.memory.restore)${canTrashEntry ? "; offer mira.entries.delete for its source" : ""}.`] : []),
+    ...(canForget ? [`- Forget only if asked: show the memory and ask first, then mira.memory.forget (undo: mira.memory.restore${scopes.includes("account") ? "; an account memory is erased for good instead" : ""})${canTrashEntry ? "; offer mira.entries.delete for its source" : ""}.`] : []),
     "- Unfinished work: mira.memory.remember with kind progress (what is done and next), or one state file if longer.",
     `- Memory scopes this key can write: ${scopes.map((scope) => SCOPE_NOTES[scope]).join("; ")}.`,
   ]

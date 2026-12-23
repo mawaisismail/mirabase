@@ -805,7 +805,7 @@ namespace MirabaseDev {
     #{
       name: "mira.memory.forget",
       title: "Forget memory",
-      description: "Forgets one memory; mira.memory.restore undoes it. Only when the user says \"forget…\" or \"delete that memory\": find, show, ask first. Permanent erase is API-only, on explicit ask. Offer mira.entries.delete for remaining_sources. To fix one, use mira.memory.correct.",
+      description: "Forgets one memory (an account memory is erased); mira.memory.restore undoes it. Only when the user says \"forget…\" or \"delete that memory\": find, show, ask first. Permanent erase is API-only, on explicit ask. Offer mira.entries.delete for remaining_sources. To fix one, use mira.memory.correct.",
       annotations: #{
         title: "Forget memory",
         readOnlyHint: false,
@@ -1249,7 +1249,7 @@ namespace MirabaseDev {
     #{
       name: "mira.memory.restore",
       title: "Restore forgotten memory",
-      description: "Restores a memory forgotten via mira.memory.forget (and what was forgotten with it) when the user regrets forgetting. Find the id via mira.memory.list status forgotten. Erased memories cannot be restored. A project memory also needs memory:confirm.",
+      description: "Restores a memory forgotten via mira.memory.forget (and what was forgotten with it) when the user regrets forgetting. Find the id via mira.memory.list status forgotten. Erased or account memories cannot be restored. A project memory also needs memory:confirm.",
       annotations: #{
         title: "Restore forgotten memory",
         readOnlyHint: false,
@@ -2551,7 +2551,7 @@ namespace MirabaseDev {
     #{
       name: "mira_forget",
       title: "Forget memory",
-      description: "Forgets one memory; it can be restored. Erasing for good (API mode=erase) only on the user’s explicit ask. Call it only when the user says \"forget…\", or says a stored memory is wrong (then save the right statement). The text a memory was distilled from stays stored; the reply lists it.",
+      description: "Forgets one memory; it can be restored, except account memory (erased: warn the user). Erase for good (API mode=erase) only on explicit ask. Only when the user says \"forget…\" or says a memory is wrong (then save the fix). Its source text stays; the reply lists it.",
       annotations: #{
         title: "Forget memory",
         readOnlyHint: false,
@@ -2578,6 +2578,9 @@ namespace MirabaseDev {
           },
           memory_id: #{
             type: "string",
+          },
+          restorable: #{
+            type: "boolean",
           },
           remaining_sources: #{
             type: "array",
