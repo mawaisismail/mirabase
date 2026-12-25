@@ -27,6 +27,7 @@ build it from this checkout (see "Develop").
 | [LlamaIndex](python/llamaindex/) | `mirabase-llamaindex` | Five agent tools, retriever, query engine with citations and abstention, reader and memory block for `Memory` | `llama-index-core` 0.14.26 |
 | [OpenAI Agents SDK (TS)](js/openai-agents/) | `@mirabase/openai-agents` | Strict tools; `Session` on Mirabase conversations | `@openai/agents` 0.22.0 |
 | [OpenAI Agents SDK (Python)](python/openai-agents/) | `mirabase-openai-agents` | Strict tools; `SessionABC` on Mirabase conversations | `openai-agents` 0.28.0 |
+| [OpenCode](js/opencode/) (in development) | `@mirabase/opencode` | Plugin: each session starts with a cited context pack from the repository's Space | `@opencode/cli` 2.6.7 |
 | [Mastra](js/mastra/) | `@mirabase/mastra` | Tools; memory processor (input: context, output: store the turn) | `@mastra/core` 1.83.0 |
 | [CrewAI](python/crewai/) | `mirabase-crewai` | Tools; `Knowledge` searched in Mirabase (no local vector store or embedder); unified `Memory` on Mirabase | `crewai` 1.15.54 |
 | [Google ADK](python/google-adk/) | `mirabase-google-adk` | Memory service (`BaseMemoryService`: sessions stored as conversations, memories searched by meaning, one Space per app and user); tools | `google-adk` 2.17.1 |

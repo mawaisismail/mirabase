@@ -25,6 +25,9 @@ Template for each release. Keep the headings in this order and leave out the emp
 
 ### Added
 
+- `@mirabase/opencode` (`integrations/js/opencode/`, in development, #423): an OpenCode plugin that gives every
+  session a short, cited context pack from the repository's Space when its first prompt arrives. It waits for the pack
+  at most 3 seconds and goes on without it when Mirabase is slow or refuses the key. Saving sessions comes next.
 - Examples: `examples/subagent-handoff` uses hooks and one script with no dependencies to save Claude Code and Codex subagent reports in one Space and pass them to the next subagent. `examples/langgraph-to-openai-agents` hands work from a LangGraph agent to an OpenAI Agents SDK agent and sends the plan back when the research it was based on changes. Neither needs an engine or a key to try.
 
 ### Changed
