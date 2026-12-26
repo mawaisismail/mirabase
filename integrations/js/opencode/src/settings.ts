@@ -19,6 +19,8 @@ export interface Settings {
   readonly space: string | undefined;
   /** False: no context pack is fetched (`MIRABASE_RECALL=off`). */
   readonly recall: boolean;
+  /** False: the conversation is not saved (`MIRABASE_CAPTURE=off`). */
+  readonly capture: boolean;
   readonly budgetTokens: number;
   readonly recallTimeoutMs: number;
 }
@@ -77,8 +79,8 @@ function whole(value: string, fallback: number, min: number, max: number): numbe
 }
 
 /**
- * The settings for one OpenCode process. Options in `opencode.json` (`apiUrl`, `space`, `recall`, `budgetTokens`,
- * `recallTimeoutMs`) win over the environment; the key is read from `MIRABASE_API_KEY` only, so it stays out of
+ * The settings for one OpenCode process. Options in `opencode.json` (`apiUrl`, `space`, `recall`, `capture`,
+ * `budgetTokens`, `recallTimeoutMs`) win over the environment; the key is read from `MIRABASE_API_KEY` only, so it stays out of
  * configuration files that are often committed.
  */
 export function settingsOf(env: Source = process.env, options: Source = {}): Settings {
@@ -91,6 +93,7 @@ export function settingsOf(env: Source = process.env, options: Source = {}): Set
     apiProblem: addressProblem(apiUrl),
     space: space === "" ? undefined : space,
     recall: read(options, "recall", env, "MIRABASE_RECALL").toLowerCase() !== "off",
+    capture: read(options, "capture", env, "MIRABASE_CAPTURE").toLowerCase() !== "off",
     budgetTokens: whole(read(options, "budgetTokens", env, "MIRABASE_BUDGET_TOKENS"), DEFAULT_BUDGET_TOKENS, 500, 16000),
     recallTimeoutMs: whole(read(options, "recallTimeoutMs", env, "MIRABASE_RECALL_TIMEOUT_MS"), DEFAULT_RECALL_TIMEOUT_MS, 100, 30000),
   };
