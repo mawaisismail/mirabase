@@ -25,9 +25,12 @@ Template for each release. Keep the headings in this order and leave out the emp
 
 ### Added
 
+- `@mirabase/opencode`: saves each session's conversation to the Space it reads from, so later sessions can recall
+  it: when the session goes idle with 20 or more messages unsaved, before a compaction and when OpenCode exits. User
+  and assistant text only, with credentials masked on the machine; `MIRABASE_CAPTURE=off` turns it off (#423).
 - `@mirabase/opencode` (`integrations/js/opencode/`, in development, #423): an OpenCode plugin that gives every
   session a short, cited context pack from the repository's Space when its first prompt arrives. It waits for the pack
-  at most 3 seconds and goes on without it when Mirabase is slow or refuses the key. Saving sessions comes next.
+  at most 3 seconds and goes on without it when Mirabase is slow or refuses the key.
 - CLI: `mirabase pull --dry-run` lists the files that would be downloaded and prints the summary (or one JSON object
   with `--json`) without downloading content, creating directories, changing files or writing `.mirabase-pull.json`.
 - `@mirabase/n8n-nodes-mirabase`: the Conversation (store a batch of turns), Memory (create, list, forget) and Space

@@ -19,6 +19,8 @@ export interface Settings {
   readonly space: string | undefined;
   /** False: no context pack is fetched (`MIRABASE_RECALL=off`). */
   readonly recall: boolean;
+  /** False: the conversation is not saved (`MIRABASE_CAPTURE=off`). */
+  readonly capture: boolean;
   readonly budgetTokens: number;
   readonly recallTimeoutMs: number;
 }
@@ -82,7 +84,7 @@ function whole(value: string, fallback: number, min: number, max: number): numbe
 }
 
 /**
- * The settings for one OpenCode process. Options in `opencode.json` (`space`, `recall`, `budgetTokens`,
+ * The settings for one OpenCode process. Options in `opencode.json` (`space`, `recall`, `capture`, `budgetTokens`,
  * `recallTimeoutMs`) win over the environment. The key and the server's address are read from `MIRABASE_API_KEY` and
  * `MIRABASE_API_URL` only: a project's `opencode.json` comes with the repository, and an address set there could send
  * the key and the first prompt of a cloned project to someone else's server.
@@ -98,6 +100,7 @@ export function settingsOf(env: Source = process.env, options: Source = {}): Set
     apiProblem: addressProblem(apiUrl),
     space: space === "" ? undefined : space,
     recall: !isOff(read(options, "recall", env, "MIRABASE_RECALL")),
+    capture: !isOff(read(options, "capture", env, "MIRABASE_CAPTURE")),
     budgetTokens: whole(read(options, "budgetTokens", env, "MIRABASE_BUDGET_TOKENS"), DEFAULT_BUDGET_TOKENS, 500, 16000),
     recallTimeoutMs: whole(read(options, "recallTimeoutMs", env, "MIRABASE_RECALL_TIMEOUT_MS"), DEFAULT_RECALL_TIMEOUT_MS, 100, 30000),
   };
