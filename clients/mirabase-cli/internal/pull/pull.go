@@ -70,16 +70,21 @@ type Options struct {
 	Text bool
 	// Force overwrites files that were changed in Dir, or were there before pull wrote them.
 	Force bool
-	Jobs  int
+	// DryRun checks what pull would download without downloading file content, creating directories, changing files,
+	// or writing the manifest.
+	DryRun bool
+	Jobs   int
 	// Log receives one line per file that failed, was skipped or was kept.
 	Log func(format string, args ...any)
 }
 
-// Result counts what one pull did.
+// Result counts what one pull did, or on a dry run what it would do.
 type Result struct {
 	Downloaded int
 	Unchanged  int
 	Failed     int
+	// WouldDownload: on a dry run, server paths of files that would be downloaded, in path order.
+	WouldDownload []string
 	// Kept: server paths of files left as they are in Dir because they were modified locally, in path order.
 	Kept []string
 	// Skipped: entries that are neither a file nor a directory, and with Text, files that have no text view.
@@ -149,8 +154,9 @@ func localPath(base string, n api.TreeNode, text bool) (string, error) {
 	return rel, nil
 }
 
-// Run pulls o.Path of main into o.Dir. The error is for a pull that could not run at all (the listing failed, the
-// directory belongs to another pull); files that failed one by one are counted in Result.Failed.
+// Run pulls o.Path of main into o.Dir, or with o.DryRun checks what it would download without writing anything.
+// The error is for a pull that could not run at all (the listing failed, the directory belongs to another pull);
+// files that failed one by one are counted in Result.Failed.
 func Run(ctx context.Context, c *api.Client, o Options) (Result, error) {
 	var res Result
 	logf := o.Log
@@ -175,12 +181,28 @@ func Run(ctx context.Context, c *api.Client, o Options) (Result, error) {
 		if old, err = loadManifest(root, c.BaseURL, o.Space, base, o.Text); err != nil {
 			return res, err
 		}
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return res, err
+	} else if o.DryRun {
+		// Stat also reports a dangling link as missing, but MkdirAll cannot create it.
+		for dir := filepath.Clean(o.Dir); ; dir = filepath.Dir(dir) {
+			_, err := os.Lstat(dir)
+			if err == nil {
+				if _, err := os.Stat(dir); err != nil {
+					return res, err
+				}
+				break
+			}
+			if !errors.Is(err, fs.ErrNotExist) || filepath.Dir(dir) == dir {
+				return res, err
+			}
+		}
 	}
 	nodes, err := c.ListDir(ctx, o.Space, base, true)
 	if err != nil {
 		return res, err
 	}
-	if root == nil {
+	if root == nil && !o.DryRun {
 		if err := os.MkdirAll(o.Dir, 0o755); err != nil {
 			return res, err
 		}
@@ -223,7 +245,13 @@ func Run(ctx context.Context, c *api.Client, o Options) (Result, error) {
 			continue
 		}
 		if n.Kind == "dir" {
-			if err := confine.MkdirAll(root, rel); err != nil {
+			var err error
+			if o.DryRun {
+				err = checkDirPath(root, rel)
+			} else {
+				err = confine.MkdirAll(root, rel)
+			}
+			if err != nil {
 				res.Failed++
 				logf("failed %s: %v", shown, localError(err, o.Dir))
 			}
@@ -263,6 +291,20 @@ func Run(ctx context.Context, c *api.Client, o Options) (Result, error) {
 						next.Files[j.rel] = prev
 					}
 					logf("kept %s: modified locally; --force overwrites it with the server's version", pathkey.Display(j.node.Path))
+					mu.Unlock()
+					continue
+				}
+				if o.DryRun {
+					if err := checkDryRunFile(root, j.rel); err != nil {
+						mu.Lock()
+						res.Failed++
+						logf("failed %s: %v", pathkey.Display(j.node.Path), localError(err, o.Dir))
+						mu.Unlock()
+						continue
+					}
+					mu.Lock()
+					res.Downloaded++
+					res.WouldDownload = append(res.WouldDownload, j.node.Path)
 					mu.Unlock()
 					continue
 				}
@@ -328,8 +370,11 @@ dispatch:
 		}
 	}
 	sort.Strings(res.Kept)
-	if err := saveManifest(root, next); err != nil {
-		return res, fmt.Errorf("write %s: %w", ManifestName, err)
+	sort.Strings(res.WouldDownload)
+	if !o.DryRun {
+		if err := saveManifest(root, next); err != nil {
+			return res, fmt.Errorf("write %s: %w", ManifestName, err)
+		}
 	}
 	return res, ctx.Err()
 }
@@ -342,6 +387,9 @@ const (
 
 // localState compares what is at the local path with what the manifest says pull wrote there.
 func localState(root *os.Root, rel string, prev entry, known bool) int {
+	if root == nil {
+		return localMissing
+	}
 	fi, err := root.Lstat(filepath.FromSlash(rel))
 	switch {
 	case err != nil:
@@ -350,6 +398,57 @@ func localState(root *os.Root, rel string, prev entry, known bool) int {
 		return localClean
 	}
 	return localModified
+}
+
+// checkDirPath reports whether rel (a slash-separated directory path below root) can be created or used as a
+// directory without traversing a symlink or colliding with an existing non-directory.
+func checkDirPath(root *os.Root, rel string) error {
+	rel = strings.TrimSuffix(rel, "/")
+	if root == nil || rel == "." || rel == "" {
+		return nil
+	}
+	for i := 0; i <= len(rel); i++ {
+		if i < len(rel) && rel[i] != '/' {
+			continue
+		}
+		prefix := rel[:i]
+		fi, err := root.Lstat(filepath.FromSlash(prefix))
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if fi.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("%w %q", confine.ErrSymlink, prefix)
+		}
+		if !fi.IsDir() {
+			return fmt.Errorf("%s exists and is not a directory", prefix)
+		}
+	}
+	return nil
+}
+
+// checkDryRunFile reports whether a downloaded file could be placed at rel below root without traversing a symlink,
+// passing through a non-directory parent, or trying to replace an existing directory.
+func checkDryRunFile(root *os.Root, rel string) error {
+	if root == nil {
+		return nil
+	}
+	if err := checkDirPath(root, path.Dir(rel)); err != nil {
+		return err
+	}
+	fi, err := root.Lstat(filepath.FromSlash(rel))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if fi.IsDir() {
+		return fmt.Errorf("%s is a directory", rel)
+	}
+	return nil
 }
 
 // fetch downloads one file, retrying a failure that a wait can fix.

@@ -1,7 +1,7 @@
 {
   "name": "@mirabase/migrate",
   "version": "0.12.0",
-  "description": "Move memories, conversations and documents into Mirabase from Mem0, Zep, Graphiti, Letta, Hindsight, MemOS, LangGraph stores, Supermemory, Cognee, ChatGPT or Claude exports, Claude Code projects, Markdown folders or Obsidian vaults, and the coding agents on your computer",
+  "description": "Move memories, conversations and documents into Mirabase from Mem0, Zep, Graphiti, Letta, Hindsight, MemOS, LangGraph stores, Supermemory, Cognee, ChatGPT, Claude or Open WebUI exports, Claude Code projects, Markdown folders or Obsidian vaults, and the coding agents on your computer",
   "license": "Apache-2.0",
   "type": "module",
   "main": "./dist/index.js",
@@ -47,6 +47,7 @@
     "cognee",
     "chatgpt",
     "claude",
+    "open-webui",
     "markdown",
     "obsidian",
     "claude-code",

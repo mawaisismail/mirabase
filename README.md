@@ -809,7 +809,7 @@ Licenses and what each open-source system stores: [docs/comparison.md](docs/comp
 
 ### Can I bring my data from Mem0, Zep, Letta, Hindsight or another memory system?
 
-Yes: one command, for Mem0, Zep, Graphiti, Letta, Hindsight, MemOS, LangGraph and LangMem stores, Supermemory, Cognee and ChatGPT or Claude exports, and for anything else in a documented JSON Lines format. `npx @mirabase/migrate <source> <export>` reads the export on your disk, never contacts the other service, prints what it will write, and imports it when you add `--apply`; running it again adds what is new, corrects edited memories in place and writes nothing twice ([how to migrate](#migrate)).
+Yes: one command, for Mem0, Zep, Graphiti, Letta, Hindsight, MemOS, LangGraph and LangMem stores, Supermemory, Cognee and ChatGPT, Claude or Open WebUI exports, and for anything else in a documented JSON Lines format. `npx @mirabase/migrate <source> <export>` reads the export on your disk, never contacts the other service, prints what it will write, and imports it when you add `--apply`; running it again adds what is new, corrects edited memories in place and writes nothing twice ([how to migrate](#migrate)).
 
 ### How does Mirabase perform on benchmarks?
 

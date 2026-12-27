@@ -15,6 +15,7 @@ import { planLanggraph } from "./sources/langgraph.js";
 import { lettaAgents, planLetta, planLettaFolder } from "./sources/letta.js";
 import { planMem0 } from "./sources/mem0.js";
 import { planMemos, planMemosFolder } from "./sources/memos.js";
+import { planOpenwebui } from "./sources/openwebui.js";
 import { planSupermemory } from "./sources/supermemory.js";
 import { planZepFiles, zepOwnerMap } from "./sources/zep.js";
 import { readFileSync } from "node:fs";
@@ -142,6 +143,9 @@ function planOne(source: Source, input: Input, options: LoadOptions): Plan {
       if (CLAUDE_PARTS.test(base)) return withBundle(input, planClaudeBundle);
       return planClaude(readExport(input.path));
     }
+    case "openwebui":
+      refuseFolder(source, input);
+      return planOpenwebui(readExport(input.path));
     case "memos":
       return input.kind === "file" ? planMemos(readExport(input.path)) : withBundle(input, planMemosFolder);
     case "markdown":

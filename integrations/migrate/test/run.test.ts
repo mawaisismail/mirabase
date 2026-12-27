@@ -1012,6 +1012,7 @@ describe("the command", () => {
     const cases = [
       [["pull", "--help"], "MEM0_API_KEY"],
       [["pull", "mem0", "--help"], "--source-url"],
+      [["pull", "openwebui", "--help"], "OPENWEBUI_API_KEY"],
       [["pull", "-h"], "MEM0_API_KEY"],
       [["undo", "--help"], "--apply"],
       [["undo", "-h"], "--json"],
@@ -1036,6 +1037,16 @@ describe("the command", () => {
     const pull = await run(["pull"], offline());
     expect(pull.status).toBe(2);
     expect(pull.stderr).toContain("Usage: mirabase-migrate pull mem0");
+    expect(pull.stderr).toContain("mirabase-migrate pull openwebui --out <folder> --source-url <url>");
+    for (const [args, message] of [
+      [["pull", "openwebui", "--source-url", "http://127.0.0.1:9"], "Name the folder to save to"],
+      [["pull", "openwebui", "--out", "pulled"], "Name the address of your Open WebUI"],
+      [["pull", "openwebui", "--out", "pulled", "--source-url", "http://127.0.0.1:9"], "Set OPENWEBUI_API_KEY"],
+    ] as const) {
+      const result = await run([...args], offline());
+      expect(result.status).toBe(2);
+      expect(result.stderr).toContain(message);
+    }
     const undo = await run(["undo"], offline());
     expect(undo.status).toBe(2);
     expect(undo.stderr).toContain("Name the state file of the import to undo");
@@ -1045,7 +1056,7 @@ describe("the command", () => {
     const before = readdirSync(dir);
     const cases: [string[], string][] = [
       [["mem0", "mem0-array.json", "--space-prefix", "mem0:"], "--space-prefix applies with --space-per-user only."],
-      [["mem0", "mem0-array.json", "--out", "out.jsonl"], "pull mem0"],
+      [["mem0", "mem0-array.json", "--out", "out.jsonl"], "`pull mem0` and `pull openwebui`"],
       [["mem0", "mem0-array.json", "--source-url", "http://127.0.0.1:4010"], "pull mem0"],
       [["undo", "--state", "missing.json", "--yes"], "use --apply"],
       [["undo", "--state", "missing.json", "--space", "spc_x"], "--space does not apply to undo."],

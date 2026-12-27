@@ -88,6 +88,11 @@ type SniffCandidate = {
    * apart.
    */
   readonly winsSpacedTie?: true
+  /**
+   * On a tied score this candidate wins when the high bytes sit in the text as Western European letters and marks do.
+   * See looksLatinScript.
+   */
+  readonly winsLatinTie?: true
 }
 
 const TRAIL_A1_FE: readonly ByteRange[] = [[0xa1, 0xfe]]
@@ -110,6 +115,10 @@ const SJIS_TRAIL: readonly ByteRange[] = [[0x40, 0x7e], [0x80, 0xfc]]
 // so pure Korean scores 100% in both. Writing habit separates them: Korean puts spaces between words, Chinese does not.
 // EUC-KR therefore comes later and wins only a tie on text with Korean-style word spacing. A short Korean passage
 // without spaces is still decoded as gbk; the downgrade note records the sniffed encoding.
+//
+// windows-1252 has the same problem: a high byte before an ASCII letter can be a common character of Shift_JIS
+// (`’t` is 稚) or Big5, so English text whose only high bytes are apostrophes scores 100% there too. windows-1252 wins
+// that tie when the high bytes are placed as in Latin-script text.
 const SNIFF_CANDIDATES: readonly SniffCandidate[] = [
   {
     label: "gbk",
@@ -143,7 +152,7 @@ const SNIFF_CANDIDATES: readonly SniffCandidate[] = [
     ],
     winsSpacedTie: true,
   },
-  { label: "windows-1252", singleByte: true },
+  { label: "windows-1252", singleByte: true, winsLatinTie: true },
 ]
 
 // Scoring scans only the first 64KB: sniffing is statistical and more bytes do not change the result.
@@ -157,6 +166,11 @@ const MAX_IMPLAUSIBLE_RATIO = 0.01
 // between adjacent runs.
 const MIN_SPACED_RUNS = 3
 const MIN_SPACED_GAP_RATIO = 0.5
+// Latin-script text: at least this share of the runs of high bytes sit where a Western letter or mark does.
+const MIN_LATIN_RUN_RATIO = 0.9
+const RIGHT_SINGLE_QUOTE = 0x92
+const CAPITAL_OE = 0x8c
+const SMALL_OE = 0x9c
 
 function inRange(value: number, [low, high]: ByteRange): boolean {
   return value >= low && value <= high
@@ -216,6 +230,44 @@ function looksWordSpaced(bytes: Uint8Array): boolean {
     }
   }
   return runs >= MIN_SPACED_RUNS && gaps > 0 && spacedGaps / gaps >= MIN_SPACED_GAP_RATIO
+}
+
+function isAsciiLetter(byte: number | undefined): boolean {
+  return byte !== undefined && ((byte >= 0x41 && byte <= 0x5a) || (byte >= 0x61 && byte <= 0x7a))
+}
+
+/** An accented or other non-ASCII letter of windows-1252: 0xC0 and up, and `Œ` and `œ`. */
+function isWesternLetter(byte: number | undefined): boolean {
+  return byte !== undefined && (byte >= 0xc0 || byte === CAPITAL_OE || byte === SMALL_OE)
+}
+
+/**
+ * Whether the high bytes sit as in Latin-script text: one alone (or an apostrophe and an accented letter, `d’âge`),
+ * either inside a word (`don’t`) or before a word (`•item`, `¿Como`). High bytes one ASCII byte apart do not count:
+ * they are double-byte characters in a row (`テスト` in Shift_JIS). The limit of the rule: a lone double-byte character
+ * whose second byte is an ASCII letter can look the same, so the Shift_JIS text `3年B組` is read as windows-1252 on a tie.
+ */
+function looksLatinScript(bytes: Uint8Array): boolean {
+  const limit = Math.min(bytes.length, SCORE_SCAN_BYTES)
+  let runs = 0
+  let latinRuns = 0
+  let index = 0
+  while (index < limit) {
+    if ((bytes[index] ?? 0) < 0x80) {
+      index += 1
+      continue
+    }
+    const start = index
+    while (index < limit && (bytes[index] ?? 0) >= 0x80) index += 1
+    runs += 1
+    const length = index - start
+    const alone = (bytes[start - 2] ?? 0) < 0x80 && (bytes[index + 1] ?? 0) < 0x80
+    // 0x92 also starts common Shift_JIS kanji (`中` is 92 86), so only a letter may follow the apostrophe.
+    const elided = length === 2 && bytes[start] === RIGHT_SINGLE_QUOTE && isWesternLetter(bytes[start + 1])
+    if (!alone || (length !== 1 && !elided)) continue
+    if (isAsciiLetter(bytes[index]) && (isAsciiLetter(bytes[start - 1]) || isAsciiLetter(bytes[index + 1]))) latinRuns += 1
+  }
+  return runs > 0 && latinRuns / runs >= MIN_LATIN_RUN_RATIO
 }
 
 function maxNonAsciiRun(bytes: Uint8Array): number {
@@ -355,7 +407,9 @@ export function decodeTextBytes(file: FilePayload): DecodedText {
     }
     const score = candidate.core === undefined ? 1 : coreSequenceRatio(file.bytes, candidate)
     attempts.push(`${candidate.label}: decodes, ${(score * 100).toFixed(0)}% of characters in the common range`)
-    const winsTie = score === best?.score && candidate.winsSpacedTie === true && looksWordSpaced(file.bytes)
+    const winsTie = score === best?.score &&
+      ((candidate.winsSpacedTie === true && looksWordSpaced(file.bytes)) ||
+        (candidate.winsLatinTie === true && looksLatinScript(file.bytes)))
     if (best === undefined || score > best.score || winsTie) best = { candidate, text, score }
   }
 

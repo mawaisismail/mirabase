@@ -207,6 +207,16 @@ describe("MirabaseLoader", () => {
     ]);
     expect(docs[0]?.metadata).toMatchObject({ source: "mirabase", version_id: "ver_x", media_type: "text/markdown" });
     expect(server.to("GET", "/v2/spaces/spc_default/tree")[0]?.query.get("recursive")).toBe("true");
+    expect(docs[0]?.metadata).not.toHaveProperty("snapshot");
+  });
+
+  test("a file loaded from a snapshot has the snapshot in its metadata", async () => {
+    server
+      .route("HEAD", "/v2/spaces/spc_default/files", { status: 200 })
+      .route("GET", "/v2/spaces/spc_default/files", { json: { entry_id: "ent_plan", version_id: "ver_plan", view: "text", text: "Plan the move" } });
+    const docs = await new MirabaseLoader({ client, path: "/notes/plan.md", snapshot: "snp_1" }).load();
+    expect(docs.map((doc) => [doc.metadata.path, doc.metadata.snapshot])).toEqual([["/notes/plan.md", "snp_1"]]);
+    expect(server.to("GET", "/v2/spaces/spc_default/files")[0]?.query.get("snapshot")).toBe("snp_1");
   });
 });
 

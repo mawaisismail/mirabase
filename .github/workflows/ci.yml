@@ -818,6 +818,9 @@ jobs:
           python -m pip wheel --no-deps --no-index --no-build-isolation -q -w "$RUNNER_TEMP/sdk-wheel" ./sdk-python
           (cd "$RUNNER_TEMP/sdk-wheel" && python -m pip install --no-index mirabase-*.whl)
           python examples/quickstart.py
+          # Twice: it must also work when its files are already there.
+          python examples/async_files.py
+          python examples/async_files.py
       # Every template in templates/spaces, twice: the second run must find the first one's Space and keys. Each sample
       # question must be answered from the file its manifest names. A template with several agents makes several keys.
       - name: The Space templates install into this starter and answer their sample questions

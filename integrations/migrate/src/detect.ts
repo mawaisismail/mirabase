@@ -9,6 +9,7 @@ import { isJsonLines, parseJsonLinesBytes, splitTopLevelArray } from "./files.js
 import { entryBase, hiddenFolderOf, type Input, openArchive, openFolderSkippingHidden } from "./inputs.js";
 import { type Fields, isObject, type Source } from "./plan.js";
 import { isInHiddenFolder } from "./sources/generic.js";
+import { openwebuiChat } from "./sources/openwebui.js";
 
 export interface Detection {
   readonly source: Source;
@@ -80,6 +81,7 @@ function classifyRows(list: readonly unknown[]): Detection | undefined {
   const any = (test: (row: Fields) => boolean) => rows.some(test);
   if (any((row) => isObject(row.mapping))) return sure("chatgpt", "ChatGPT conversations");
   if (any((row) => Array.isArray(row.chat_messages))) return sure("claude", "Claude conversations");
+  if (any((row) => openwebuiChat(row) !== undefined)) return sure("openwebui", "Open WebUI chats");
   if (any((row) => typeof row.message_type === "string" || (typeof row.id === "string" && row.id.startsWith("passage-")))) return sure("letta", "Letta messages or passages");
   if (any((row) => (Array.isArray(row.namespace) || typeof row.prefix === "string") && typeof row.key === "string" && "value" in row)) return sure("langgraph", "LangGraph store rows");
   if (any((row) => typeof row.group_id === "string" && (typeof row.fact === "string" || (typeof row.content === "string" && typeof row.source === "string")))) {
@@ -112,7 +114,7 @@ function classifyRows(list: readonly unknown[]): Detection | undefined {
   if (any((row) => typeof row.fact_type === "string" && typeof row.text === "string")) return sure("hindsight", "Hindsight memory list");
   if (any((row) => typeof row.fact === "string")) return guess("zep", "Zep facts");
   if (any((row) => typeof row.memory === "string")) return guess("mem0", "Mem0 memory list");
-  if (any((row) => typeof row.role === "string" && typeof row.content === "string" && typeof row.session_id === "string")) return guess("generic", "messages in the generic format");
+  if (any((row) => typeof row.role === "string" && typeof row.content === "string" && ["string", "number"].includes(typeof row.session_id))) return guess("generic", "messages in the generic format");
   if (any((row) => typeof row.role === "string" && typeof row.content === "string")) return guess("zep", "Zep messages");
   if (any((row) => typeof row.text === "string" || row.type === "document")) return guess("generic", "rows in the generic format");
   return undefined;
@@ -145,6 +147,7 @@ export function classify(root: unknown): Detection | undefined {
   if (Array.isArray(root.memories) && root.memories.some((row) => isObject(row) && typeof row.content === "string" && row.memory === undefined)) return sure("mem0", "Mem0 export");
   if (Array.isArray(root.items) && typeof root.total_size === "number") return sure("zep", "Zep page");
   if (isObject(root.mapping)) return sure("chatgpt", "ChatGPT conversation");
+  if (openwebuiChat(root) !== undefined) return sure("openwebui", "Open WebUI chat");
   if (Array.isArray(root.threads) || Array.isArray(root.sessions) || Array.isArray(root.edges) || Array.isArray(root.episodes)) {
     const rows = [root.edges, root.episodes].flatMap((list) => (Array.isArray(list) ? list : []));
     return rows.some((row) => isObject(row) && typeof row.group_id === "string") ? sure("graphiti", "Graphiti graph") : sure("zep", "Zep responses");
@@ -171,6 +174,7 @@ function classifyText(head: string): Detection | undefined {
   const contains = (...needles: string[]) => needles.every((needle) => head.includes(`"${needle}"`));
   if (contains("mapping", "current_node")) return sure("chatgpt", "ChatGPT conversations");
   if (contains("chat_messages")) return sure("claude", "Claude conversations");
+  if (contains("history", "messages", "childrenIds")) return sure("openwebui", "Open WebUI chats");
   if (contains("agents", "blocks")) return sure("letta", "Letta agent file");
   if (contains("result", "points", "payload")) return sure("mem0", "Mem0 vector store dump (Qdrant)");
   // Before the Mem0 list: these rows can carry `user_id` too. Mem0's own vector rows keep the text under `data`.

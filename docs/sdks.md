@@ -141,6 +141,12 @@ node scripts/build-console.mjs && go build -o bin/mirabase ./cmd/mirabase
 
 A binary built without that step (a plain `go build` or `go install`) serves a smaller dashboard instead (queue and usage, agent hosts and keys, Spaces and files, retrieval), which `mirabase web --classic` also opens.
 
+### Preview a pull
+
+Run `mirabase pull ./notes --space default --dry-run` to list the files that would download and see the counts without fetching file contents, creating directories or writing a manifest. Locally edited files are kept. Add `--force` to see which edits a real pull would overwrite. Keep `--dry-run` in the command to preview only.
+
+For scripts, `--json` returns one object with `dry_run: true` and a `files` array. With `--text`, only a real pull can tell which files have no text version.
+
 ### What sync leaves out
 
 `sync` and a mount keep some paths on your machine only, so that an imported folder holds what somebody wrote and nothing else:

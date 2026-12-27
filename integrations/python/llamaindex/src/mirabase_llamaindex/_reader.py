@@ -60,12 +60,14 @@ class MirabaseReader(BaseReader):
                     metadata[key] = node[key]
             if branch is not None:
                 metadata["branch"] = branch
+            if snapshot is not None:
+                metadata["snapshot"] = snapshot
             yield Document(
                 id_=content.get("version_id") or node["path"],
                 text=content.get("text") or "",
                 metadata=metadata,
-                excluded_embed_metadata_keys=["entry_id", "version_id", "source"],
-                excluded_llm_metadata_keys=["entry_id", "version_id", "source"],
+                excluded_embed_metadata_keys=["entry_id", "version_id", "snapshot", "source"],
+                excluded_llm_metadata_keys=["entry_id", "version_id", "snapshot", "source"],
             )
 
     def _files(self, path: str, recursive: bool, branch: str | None, snapshot: str | None) -> Iterable[dict[str, Any]]:

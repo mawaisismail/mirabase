@@ -19,7 +19,7 @@ npx @mirabase/migrate <your export> --apply    # 导入到 MIRABASE_API_KEY 所�
 
 ## 从 Mem0、Zep、Letta、Hindsight 等系统导出数据
 
-导入读取的是你手上已有的文件，从不连接原服务，也不需要原服务的任何凭据。`pull mem0` 是一个独立的只读命令，它使用你自己放在 `MEM0_API_KEY` 里的 Mem0 密钥，先把完整列表保存到文件。
+导入读取的是你手上已有的文件，从不连接原服务，也不需要原服务的任何凭据。`pull mem0` 是一个独立的只读命令，它使用你自己放在 `MEM0_API_KEY` 里的 Mem0 密钥，先把完整列表保存到文件。`pull openwebui` 同样只读：它使用 `OPENWEBUI_API_KEY` 里的密钥，把你的 Open WebUI 账户的记忆和你自己创建的知识库文件保存到一个新文件夹（`mirabase-migrate` 目前还不能导入这个文件夹）。
 
 | 来源 | 如何导出数据 | Mirabase 保留的内容 |
 | --- | --- | --- |
@@ -56,7 +56,7 @@ ChatGPT 和 Claude 的导出按其结构读取：读取器不认识的记录形�
 
 | 键 | 值 |
 | --- | --- |
-| `imported_from` | 来源：`mem0`、`zep`、`graphiti`、`letta`、`hindsight`、`chatgpt`、`claude`、`claude-code`、`langgraph`、`memos`、`supermemory`、`cognee`、`markdown`、`agents`、`generic` |
+| `imported_from` | 来源：`mem0`、`zep`、`graphiti`、`letta`、`hindsight`、`chatgpt`、`claude`、`claude-code`、`openwebui`、`langgraph`、`memos`、`supermemory`、`cognee`、`markdown`、`agents`、`generic` |
 | `source_id` | 这一项在来源中的 id |
 | `source_owner` | 它在来源中归属的用户、Agent、bank 或 group |
 | `source_agent`、`source_app`、`source_session` | 它所属的 Agent、应用，以及会话或运行 |
@@ -136,6 +136,7 @@ mirabase-migrate [<source>] <path>... [--apply | --dry-run] [--yes]
     [--state <file>] [--api-url <url>] [--no-redact-secrets] [--no-provenance] [--no-verify]
     [--include-history] [--facts] [--bank <id>] [--owner-from-tag <prefix>] [--show <n>] [--json] [--version]
 mirabase-migrate pull mem0 --out <file.jsonl> [--source-url <url>]
+mirabase-migrate pull openwebui --out <folder> --source-url <url>
 mirabase-migrate undo --state <file> [--apply]
 mirabase-migrate agents [--text] [--count] [--json] [--decisions <file.json>] [--space <id>] [--apply] [--api-url <url>]
 mirabase-migrate agents undo [--space <id>] [--apply] [--json] [--api-url <url>]
@@ -401,7 +402,7 @@ const state = StateLog.open("thread.json.mirabase-import.state", {
 await applyPlan(new Mirabase({ maxRetries: 5 }), plan, { state, verify: true });
 ```
 
-导出的接口有 `detectSource`、`planInputs`、每个来源各自的规划函数（`planMem0`、`planZep` 等）、`applyPlan`、`undoImport` 和 `pullMem0`。`agents` 包含从这台电脑导入所用的各个部分：`scan`、`review`、`settle`、`toPlan`、`runImport`、`undoLast` 和 `findSpace`。
+导出的接口有 `detectSource`、`planInputs`、每个来源各自的规划函数（`planMem0`、`planZep` 等）、`applyPlan`、`undoImport`、`pullMem0` 和 `pullOpenwebui`。`agents` 包含从这台电脑导入所用的各个部分：`scan`、`review`、`settle`、`toPlan`、`runImport`、`undoLast` 和 `findSpace`。
 
 ## 从源码仓库运行
 

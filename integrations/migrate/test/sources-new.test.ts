@@ -110,6 +110,9 @@ describe("auto-detection", () => {
     "memos-cube": "memos",
     "memos-flat.json": "memos",
     "memos-general.json": "memos",
+    "openwebui-0.14.3.json": "openwebui",
+    "openwebui-0.6.15.json": "openwebui",
+    "openwebui-legacy.json": "openwebui",
     "supermemory-v3.json": "supermemory",
     "supermemory-v5-documents.json": "supermemory",
     "supermemory-v5-memories.json": "supermemory",
@@ -1309,6 +1312,41 @@ describe("exports with colliding names, shared ids and revisions", () => {
     ]);
     // A session id only one user has keeps its plain name.
     expect(load("generic", [write("one.jsonl", JSON.stringify(rows[0]))]).items).toMatchObject([{ sessionId: "generic-1" }]);
+  });
+
+  test("keeps users and sessions apart when their ids are numbers", () => {
+    const rows = [
+      { role: "user", content: "I am Alice", session_id: 1, user_id: 7 },
+      { role: "user", content: "I am Bob", session_id: 1, user_id: 8 },
+      { role: "user", content: "Bob again", conversation_id: 2, user_id: 8 },
+      { text: "Alice likes tea", user_id: 7, session_id: 1 },
+      { text: "Bob likes tea", owner: 8 },
+    ];
+    const file = write("numbers.jsonl", rows.map((row) => JSON.stringify(row)).join("\n"));
+    const items = load("generic", [file]).items;
+    expect(items).toHaveLength(5);
+    expect(items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ owner: "7", sessionId: "generic-7-1", messages: [{ role: "user", content: "I am Alice" }] }),
+        expect.objectContaining({ owner: "8", sessionId: "generic-8-1", messages: [{ role: "user", content: "I am Bob" }] }),
+        expect.objectContaining({ owner: "8", sessionId: "generic-2", messages: [{ role: "user", content: "Bob again" }] }),
+        expect.objectContaining({ owner: "7", text: "Alice likes tea", meta: { source_session: "1" } }),
+        expect.objectContaining({ owner: "8", text: "Bob likes tea" }),
+      ]),
+    );
+    expect(detectSource({ path: write("chat.jsonl", JSON.stringify(rows[0])), kind: "file" })?.source).toBe("generic");
+  });
+
+  test.each(["user_id", "owner", "session_id", "conversation_id"])("stops at a numeric %s too large to be read exactly", (name) => {
+    // Written by hand: as numbers in JavaScript the two ids are the same already.
+    const rows = (first: string, second: string) => [first, second].map((id, index) => `{"role":"user","content":"Hello ${String(index)}","${name}":${id}}`).join("\n");
+    expect(() => load("generic", [write("large.jsonl", rows("1234567890123456781", "1234567890123456782"))])).toThrow(`A \`${name}\` is a number too large to be read exactly.`);
+    expect(load("generic", [write("strings.jsonl", rows('"1234567890123456781"', '"1234567890123456782"'))]).items).toHaveLength(2);
+    expect(load("generic", [write("largest.jsonl", rows("9007199254740990", "9007199254740991"))]).items).toHaveLength(2);
+  });
+
+  test("still reads a row whose own id is a very large number", () => {
+    expect(load("generic", [write("row.jsonl", '{"id":1234567890123456781,"text":"Alice likes tea","user_id":7}')]).items).toMatchObject([{ owner: "7", text: "Alice likes tea" }]);
   });
 
   test("files whose names collide once made safe, or differ only in case, are all kept", () => {

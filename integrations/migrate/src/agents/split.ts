@@ -115,7 +115,8 @@ function goose(lines: readonly string[]): Piece[] {
 }
 
 const BULLET = /^[-*+•]\s+/u;
-const STEP = /^\d{1,3}[.)、]\s*/u;
+/** `1. Build`, `2)Test` or `3、发布`, but not `3.12`, `10.0.0.5` or `2.x`: those belong to the text. */
+const STEP = /^\d{1,3}(?:[.](?!\d|x\b)|[)、])\s*/iu;
 const FENCE = /^\s*(```+|~~~+)/u;
 const HEADING = /^#{1,6}\s+(.*?)\s*#*\s*$/u;
 const RULE = /^\s*(?:[-*_=]\s*){3,}$/u;
