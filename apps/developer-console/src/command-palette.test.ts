@@ -44,6 +44,48 @@ test("filterPaletteItems puts a label match before a keyword match and keeps equ
   assert.deepEqual(filterPaletteItems(rows, "light").map((row) => row.label), ["Light table", "Lightning", "Theme"])
 })
 
+test("filterPaletteItems finds a row with or without accents in the label, the keywords and the group name", () => {
+  const label = { label: "Añadir memoria", keywords: "", group: "" }
+  const keywords = { label: "Tema", keywords: "configuración", group: "" }
+  const group = { label: "Archivos", keywords: "", group: "Más páginas" }
+  const plain = { label: "Resume import", keywords: "", group: "" }
+  const rows = [label, keywords, group, plain]
+  for (const query of ["anadir", "Añadir", "AÑADIR"]) assert.deepEqual(filterPaletteItems(rows, query), [label], query)
+  for (const query of ["configuracion", "configuración"]) assert.deepEqual(filterPaletteItems(rows, query), [keywords], query)
+  for (const query of ["paginas", "páginas"]) assert.deepEqual(filterPaletteItems(rows, query), [group], query)
+  for (const query of ["resume", "résumé"]) assert.deepEqual(filterPaletteItems(rows, query), [plain], query)
+  // The query may carry accents that the keywords or the group name do not have.
+  assert.equal(filterPaletteItems([{ label: "Import", keywords: "resume", group: "" }], "résumé").length, 1)
+  assert.equal(filterPaletteItems([{ label: "Import", keywords: "", group: "Resume" }], "résumé").length, 1)
+})
+
+test("filterPaletteItems treats a letter with its accent as one character like a letter with a combining accent", () => {
+  const composed = { label: "A\u00f1adir", keywords: "", group: "" }
+  const combining = { label: "An\u0303adir", keywords: "", group: "" }
+  for (const query of ["a\u00f1adir", "an\u0303adir", "anadir"]) {
+    assert.deepEqual(filterPaletteItems([composed, combining], query), [composed, combining])
+  }
+})
+
+test("filterPaletteItems ranks rows with accents by the same rules and returns their labels as written", () => {
+  const rows = [
+    { label: "Ayuda", keywords: "página", group: "" },
+    { label: "Abrir página", keywords: "", group: "" },
+    { label: "Página nueva", keywords: "", group: "" },
+    { label: "Página anterior", keywords: "", group: "" },
+  ]
+  assert.deepEqual(filterPaletteItems(rows, "pagina").map((row) => row.label), ["Página nueva", "Página anterior", "Abrir página", "Ayuda"])
+})
+
+test("filterPaletteItems finds Chinese rows", () => {
+  const rows = [
+    { label: "添加记忆", keywords: "", group: "操作" },
+    { label: "文件", keywords: "", group: "前往" },
+  ]
+  assert.deepEqual(filterPaletteItems(rows, "记忆").map((row) => row.label), ["添加记忆"])
+  assert.deepEqual(filterPaletteItems(rows, "前往").map((row) => row.label), ["文件"])
+})
+
 // ---- The model ----
 
 test("records are searched from two characters on, and a query is at most 200 characters", () => {

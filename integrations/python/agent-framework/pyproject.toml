@@ -1,0 +1,63 @@
+[build-system]
+requires = ["hatchling==1.27.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "mirabase-agent-framework"
+version = "0.12.0"
+description = "Mirabase memory recall for Microsoft Agent Framework"
+keywords = ["mirabase", "ai-agents", "agent-memory", "memory", "long-term-memory", "rag", "agent-framework", "llm"]
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+authors = [{ name = "Mirabase" }]
+requires-python = ">=3.11"
+dependencies = ["mirabase>=0.12.0,<0.13", "agent-framework-core>=1.29,<2"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Topic :: Software Development :: Libraries :: Python Modules",
+  "Typing :: Typed",
+]
+
+[project.urls]
+Repository = "https://github.com/mirabase/mirabase"
+Source = "https://github.com/mirabase/mirabase/tree/main/integrations/python/agent-framework"
+Documentation = "https://mirabase.io/developers/integrations"
+Changelog = "https://github.com/mirabase/mirabase/blob/main/CHANGELOG.md"
+Issues = "https://github.com/mirabase/mirabase/issues"
+Homepage = "https://mirabase.io/developers"
+
+[dependency-groups]
+# Exact versions the tests run against (uv.lock pins the rest).
+dev = ["pytest==9.2.0", "ruff==0.17.8", "agent-framework-core==1.29.0"]
+
+# Development and the tests use the SDK of this checkout (the package itself takes it from PyPI).
+[tool.uv.sources]
+mirabase = { path = "../../../sdk-python", editable = true }
+
+[tool.hatch.build.targets.sdist]
+# The source archive PyPI keeps: the package, its README and licence. The tests need files outside this folder
+# (../_testing, ../../scripts) and uv.lock pins this checkout's environment, so neither ships.
+include = ["src", "README.md", "LICENSE", "NOTICE"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/mirabase_agent_framework"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+# Held back from releases: CI builds and tests it with the other integrations, but the release workflow does not build
+# or upload it (scripts/publish/guard.py, install-notes.py, build-integrations.sh). Delete this table to release it.
+[tool.mirabase]
+release = false

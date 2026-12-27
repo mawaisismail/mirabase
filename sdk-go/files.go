@@ -320,6 +320,38 @@ func (s *FilesService) Versions(path string, params *FileVersionsParams, opts ..
 	})
 }
 
+// FileDiffParams adjust a version diff by path.
+type FileDiffParams struct {
+	Space string
+	// To is the version id to compare to; empty compares to the latest version.
+	To string
+}
+
+// Diff compares two versions of the file at path, from to params.To (or the latest version when params is nil or
+// To is empty): Entries.Diff by path instead of Entry id. Main only; a branch has no versions. params may be nil.
+func (s *FilesService) Diff(ctx context.Context, path, from string, params *FileDiffParams, opts ...RequestOption) (*VersionDiff, error) {
+	p := FileDiffParams{}
+	if params != nil {
+		p = *params
+	}
+	spaceID, err := s.c.spaceID(ctx, p.Space)
+	if err != nil {
+		return nil, err
+	}
+	out := &VersionDiff{}
+	r := &request{
+		op:         opFilesDiff,
+		pathParams: map[string]string{"space_id": spaceID},
+		query:      urlValues(map[string]string{"path": path, "from": from, "to": p.To}),
+	}
+	meta, err := s.c.t.call(ctx, r, nil, out, opts)
+	if err != nil {
+		return nil, err
+	}
+	out.Meta = meta
+	return out, nil
+}
+
 // FileDeleteParams adjust a delete.
 type FileDeleteParams struct {
 	Space string
@@ -382,18 +414,96 @@ type upload struct {
 	PartSize int64  `json:"part_size"`
 }
 
+type uploadPartTarget struct {
+	PartNumber int    `json:"part_number"`
+	URL        string `json:"url"`
+}
+
 type uploadParts struct {
-	Data []struct {
-		PartNumber int    `json:"part_number"`
-		URL        string `json:"url"`
-	} `json:"data"`
-	Received        []completedPart   `json:"received"`
-	RequiredHeaders map[string]string `json:"required_headers"`
+	Data            []uploadPartTarget `json:"data"`
+	Received        []completedPart    `json:"received"`
+	RequiredHeaders map[string]string  `json:"required_headers"`
 }
 
 type completedPart struct {
 	PartNumber int    `json:"part_number"`
 	ETag       string `json:"etag"`
+}
+
+func invalidUploadPartsError(message string) *Error {
+	return &Error{
+		Code:      "invalid_response",
+		Message:   message,
+		Retryable: Bool(false),
+		Operation: opUploadsParts.id,
+	}
+}
+
+func planUploadParts(requested []int, total int, known map[int]string, plan *uploadParts, requireAll bool) (map[int]string, []uploadPartTarget, error) {
+	allowed := make(map[int]bool, len(requested))
+	for _, n := range requested {
+		allowed[n] = true
+	}
+	received := make(map[int]string, len(plan.Received))
+	for _, part := range plan.Received {
+		if part.PartNumber < 1 || part.PartNumber > total {
+			return nil, nil, invalidUploadPartsError("The service returned an out-of-range upload part number: " + strconv.Itoa(part.PartNumber) + ".")
+		}
+		if !allowed[part.PartNumber] {
+			return nil, nil, invalidUploadPartsError("The service returned an unrequested upload part number: " + strconv.Itoa(part.PartNumber) + ".")
+		}
+		if strings.TrimSpace(part.ETag) == "" {
+			return nil, nil, invalidUploadPartsError("The service returned no valid ETag for upload part " + strconv.Itoa(part.PartNumber) + ".")
+		}
+		if prior, ok := received[part.PartNumber]; ok && prior != part.ETag {
+			return nil, nil, invalidUploadPartsError("The service returned conflicting ETags for upload part " + strconv.Itoa(part.PartNumber) + ".")
+		}
+		if prior, ok := known[part.PartNumber]; ok && prior != part.ETag {
+			return nil, nil, invalidUploadPartsError("The service returned conflicting ETags for upload part " + strconv.Itoa(part.PartNumber) + ".")
+		}
+		received[part.PartNumber] = part.ETag
+	}
+	urls := make(map[int]string, len(plan.Data))
+	out := make([]uploadPartTarget, 0, len(plan.Data))
+	for _, target := range plan.Data {
+		if target.PartNumber < 1 || target.PartNumber > total {
+			return nil, nil, invalidUploadPartsError("The service returned an out-of-range upload part number: " + strconv.Itoa(target.PartNumber) + ".")
+		}
+		if !allowed[target.PartNumber] {
+			return nil, nil, invalidUploadPartsError("The service returned an unrequested upload part number: " + strconv.Itoa(target.PartNumber) + ".")
+		}
+		if strings.TrimSpace(target.URL) == "" {
+			return nil, nil, invalidUploadPartsError("The service returned no upload URL for part " + strconv.Itoa(target.PartNumber) + ".")
+		}
+		_, inReceived := received[target.PartNumber]
+		_, inKnown := known[target.PartNumber]
+		if inReceived || inKnown {
+			return nil, nil, invalidUploadPartsError("The service both received and requested upload for part " + strconv.Itoa(target.PartNumber) + ".")
+		}
+		if prevURL, dup := urls[target.PartNumber]; dup {
+			if prevURL != target.URL {
+				return nil, nil, invalidUploadPartsError("The service returned conflicting upload URLs for part " + strconv.Itoa(target.PartNumber) + ".")
+			}
+			continue
+		}
+		urls[target.PartNumber] = target.URL
+		out = append(out, target)
+	}
+	if requireAll {
+		missing := []string{}
+		for _, n := range requested {
+			_, inReceived := received[n]
+			_, inURLs := urls[n]
+			_, inKnown := known[n]
+			if !inReceived && !inURLs && !inKnown {
+				missing = append(missing, strconv.Itoa(n))
+			}
+		}
+		if len(missing) > 0 {
+			return nil, nil, configError("upload_incomplete", "The service did not offer parts "+strings.Join(missing, ", ")+".", "start_new_upload")
+		}
+	}
+	return received, out, nil
 }
 
 // Upload sends a file of any size through the multipart upload flow, reading it from r without holding it in
@@ -450,13 +560,13 @@ func (s *FilesService) Upload(ctx context.Context, path string, r io.ReaderAt, s
 
 func (s *FilesService) sendParts(ctx context.Context, up *upload, ids map[string]string, r io.ReaderAt, size int64, p FileWriteParams, step []RequestOption) (*FileWrite, error) {
 	if up.PartSize <= 0 {
-		return nil, &Error{Code: "invalid_response", Message: "The upload session has no part size.", Operation: opUploadsCreate.id}
+		return nil, &Error{Code: "invalid_response", Message: "The upload session has no part size.", Retryable: Bool(false), Operation: opUploadsCreate.id}
 	}
 	var total int
 	if size > 0 {
 		total64 := (size-1)/up.PartSize + 1
 		if total64 > math.MaxInt {
-			return nil, &Error{Code: "invalid_response", Message: "The upload requires too many parts.", Operation: opUploadsCreate.id}
+			return nil, &Error{Code: "invalid_response", Message: "The upload requires too many parts.", Retryable: Bool(false), Operation: opUploadsCreate.id}
 		}
 		total = int(total64)
 	}
@@ -471,19 +581,19 @@ func (s *FilesService) sendParts(ctx context.Context, up *upload, ids map[string
 		if _, err := s.c.t.call(ctx, &request{op: opUploadsParts, pathParams: ids, repeatable: true}, map[string]any{"part_numbers": numbers}, targets, step); err != nil {
 			return nil, err
 		}
-		work := make(chan int, len(targets.Data))
-		urls := map[int]string{}
-		for _, target := range targets.Data {
-			if target.PartNumber < 1 || target.PartNumber > total {
-				return nil, &Error{
-					Code:      "invalid_response",
-					Message:   "The service returned an out-of-range upload part number: " + strconv.Itoa(target.PartNumber) + ".",
-					Operation: opUploadsParts.id,
-				}
-			}
-			if _, dup := urls[target.PartNumber]; dup {
-				continue
-			}
+		received, planTargets, err := planUploadParts(numbers, total, etags, targets, true)
+		if err != nil {
+			return nil, err
+		}
+		for n, etag := range received {
+			etags[n] = etag
+		}
+		if len(planTargets) == 0 {
+			continue
+		}
+		work := make(chan int, len(planTargets))
+		urls := make(map[int]string, len(planTargets))
+		for _, target := range planTargets {
 			urls[target.PartNumber] = target.URL
 			work <- target.PartNumber
 		}
@@ -515,18 +625,21 @@ func (s *FilesService) sendParts(ctx context.Context, up *upload, ids map[string
 					if err != nil && errors.As(err, &apiErr) && apiErr.Status == 403 {
 						// URLs last five minutes, and a slow link can outlive them while waiting its turn.
 						fresh := &uploadParts{}
-						if _, ferr := s.c.t.call(partCtx, &request{op: opUploadsParts, pathParams: ids, repeatable: true}, map[string]any{"part_numbers": []int{n}}, fresh, step); ferr == nil && len(fresh.Data) > 0 {
-							headers := fresh.RequiredHeaders
-							if headers == nil {
-								headers = targets.RequiredHeaders
+						if _, ferr := s.c.t.call(partCtx, &request{op: opUploadsParts, pathParams: ids, repeatable: true}, map[string]any{"part_numbers": []int{n}}, fresh, step); ferr == nil {
+							freshReceived, freshTargets, perr := planUploadParts([]int{n}, total, nil, fresh, false)
+							if perr != nil {
+								errs <- perr
+								cancel()
+								return
 							}
-							etag, err = s.putPart(partCtx, fresh.Data[0].URL, body, headers, step)
-						} else if ferr == nil {
-							for _, p := range fresh.Received {
-								if p.PartNumber == n {
-									// The part had arrived, and only the answer to it was lost.
-									etag, err = p.ETag, nil
+							if got, ok := freshReceived[n]; ok {
+								etag, err = got, nil
+							} else if len(freshTargets) > 0 {
+								headers := fresh.RequiredHeaders
+								if headers == nil {
+									headers = targets.RequiredHeaders
 								}
+								etag, err = s.putPart(partCtx, freshTargets[0].URL, body, headers, step)
 							}
 						}
 					}
@@ -634,9 +747,8 @@ func (s *FilesService) putPartOnce(ctx context.Context, target string, body []by
 		return "", e
 	}
 	etag := resp.Header.Get("ETag")
-	if etag == "" {
-		f := false
-		return "", &Error{Status: resp.StatusCode, Code: "upload_part_no_etag", Message: "The object store returned no ETag for a part.", Retryable: &f, Operation: opUploadPart.id}
+	if strings.TrimSpace(etag) == "" {
+		return "", &Error{Status: resp.StatusCode, Code: "upload_part_no_etag", Message: "The object store returned no ETag for a part.", Retryable: Bool(false), Operation: opUploadPart.id}
 	}
 	return etag, nil
 }

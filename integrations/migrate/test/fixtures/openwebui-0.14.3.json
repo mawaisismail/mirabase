@@ -1,0 +1,382 @@
+[
+  {
+    "id": "562897a8-70d8-439b-ba25-45a8c4ac38d6",
+    "user_id": "03bf7448-abf9-411e-bbe4-e7d055d1383b",
+    "title": "Packing list",
+    "chat": {
+      "id": "562897a8-70d8-439b-ba25-45a8c4ac38d6",
+      "title": "Packing list",
+      "models": [
+        "stand-in"
+      ],
+      "machine_id": null,
+      "working_directory": "",
+      "files": [
+        {
+          "type": "file",
+          "file": {
+            "id": "694a1649-103e-478f-b22f-93e17ec2ff4b",
+            "user_id": "03bf7448-abf9-411e-bbe4-e7d055d1383b",
+            "hash": null,
+            "filename": "packing-list.txt",
+            "data": {
+              "status": "completed"
+            },
+            "meta": {
+              "name": "packing-list.txt",
+              "content_type": "text/plain",
+              "size": 24,
+              "file_hash": "7c7d58e991299fc6692ceb6239160c4a7c2f00d6a7550f279b739ebd42a967bc",
+              "data": {}
+            },
+            "created_at": 1798379809,
+            "updated_at": 1798379809,
+            "status": true,
+            "path": "/app/backend/data/uploads/694a1649-103e-478f-b22f-93e17ec2ff4b_packing-list.txt"
+          },
+          "id": "694a1649-103e-478f-b22f-93e17ec2ff4b",
+          "url": "694a1649-103e-478f-b22f-93e17ec2ff4b",
+          "name": "packing-list.txt",
+          "status": "uploaded",
+          "size": 24,
+          "error": "",
+          "itemId": "0de8ca54-caf3-4330-b203-b98456144aca",
+          "content_type": "text/plain"
+        }
+      ],
+      "tags": [],
+      "timestamp": 1798379816068,
+      "history": {
+        "messages": {
+          "699ff2d9-a3c5-4fb4-924b-16638a795013": {
+            "id": "699ff2d9-a3c5-4fb4-924b-16638a795013",
+            "user_id": "03bf7448-abf9-411e-bbe4-e7d055d1383b",
+            "role": "assistant",
+            "parentId": "de83b21a-90df-4c13-9c75-52845170a041",
+            "content": "Your list has a tent and a stove. Add a torch.",
+            "output": [
+              {
+                "type": "message",
+                "id": "msg_6cd26211ce0a44b692343cea",
+                "status": "completed",
+                "role": "assistant",
+                "content": [
+                  {
+                    "type": "output_text",
+                    "text": "Your list has a tent and a stove. Add a torch."
+                  }
+                ]
+              }
+            ],
+            "model": "stand-in",
+            "meta": {
+              "run_id": "20d465f1-db0b-4d1a-bba8-86183fc40793",
+              "response_started_at": 1798379816.06842,
+              "response_ended_at": 1798379816.2794604
+            },
+            "done": true,
+            "usage": {
+              "incomplete": true
+            },
+            "timestamp": 1798379816,
+            "childrenIds": [],
+            "modelIdx": 0,
+            "contextBreakdown": {
+              "system": 0,
+              "summary": 0,
+              "tools": 11106
+            },
+            "followUps": []
+          },
+          "de83b21a-90df-4c13-9c75-52845170a041": {
+            "id": "de83b21a-90df-4c13-9c75-52845170a041",
+            "user_id": "03bf7448-abf9-411e-bbe4-e7d055d1383b",
+            "role": "user",
+            "content": "What is missing from my packing list?",
+            "files": [
+              {
+                "type": "file",
+                "file": {
+                  "id": "694a1649-103e-478f-b22f-93e17ec2ff4b",
+                  "user_id": "03bf7448-abf9-411e-bbe4-e7d055d1383b",
+                  "hash": null,
+                  "filename": "packing-list.txt",
+                  "data": {
+                    "status": "completed"
+                  },
+                  "meta": {
+                    "name": "packing-list.txt",
+                    "content_type": "text/plain",
+                    "size": 24,
+                    "file_hash": "7c7d58e991299fc6692ceb6239160c4a7c2f00d6a7550f279b739ebd42a967bc",
+                    "data": {}
+                  },
+                  "created_at": 1798379809,
+                  "updated_at": 1798379809,
+                  "status": true,
+                  "path": "/app/backend/data/uploads/694a1649-103e-478f-b22f-93e17ec2ff4b_packing-list.txt"
+                },
+                "id": "694a1649-103e-478f-b22f-93e17ec2ff4b",
+                "url": "694a1649-103e-478f-b22f-93e17ec2ff4b",
+                "name": "packing-list.txt",
+                "status": "uploaded",
+                "size": 24,
+                "error": "",
+                "itemId": "0de8ca54-caf3-4330-b203-b98456144aca",
+                "content_type": "text/plain"
+              }
+            ],
+            "timestamp": 1798379816,
+            "parentId": null,
+            "childrenIds": [
+              "699ff2d9-a3c5-4fb4-924b-16638a795013"
+            ],
+            "user": {
+              "id": "03bf7448-abf9-411e-bbe4-e7d055d1383b",
+              "name": "Nora"
+            },
+            "models": [
+              "stand-in"
+            ]
+          }
+        },
+        "currentId": "699ff2d9-a3c5-4fb4-924b-16638a795013"
+      }
+    },
+    "updated_at": 1798379816,
+    "created_at": 1798379816,
+    "share_id": null,
+    "archived": false,
+    "pinned": false,
+    "meta": {
+      "tags": [
+        "travel"
+      ]
+    },
+    "variables": {},
+    "folder_id": null,
+    "task_id": null,
+    "todos": null,
+    "summary": null,
+    "current_message_id": "699ff2d9-a3c5-4fb4-924b-16638a795013",
+    "context_usage": null
+  },
+  {
+    "id": "4e75eb2c-baa4-4fe2-87e6-0d313267aba3",
+    "user_id": "03bf7448-abf9-411e-bbe4-e7d055d1383b",
+    "title": "Kitchen tiles",
+    "chat": {
+      "id": "4e75eb2c-baa4-4fe2-87e6-0d313267aba3",
+      "title": "Kitchen tiles",
+      "models": [
+        "stand-in"
+      ],
+      "machine_id": null,
+      "working_directory": "",
+      "files": [],
+      "tags": [],
+      "timestamp": 1798379798308,
+      "history": {
+        "messages": {
+          "53a11bd9-74d3-4d85-8479-21ec3040fcf6": {
+            "id": "53a11bd9-74d3-4d85-8479-21ec3040fcf6",
+            "user_id": "03bf7448-abf9-411e-bbe4-e7d055d1383b",
+            "role": "assistant",
+            "parentId": "974a7305-5e3f-4b0e-bd07-9fe0b1b07383",
+            "content": "Large matt porcelain tiles.",
+            "output": [
+              {
+                "type": "message",
+                "id": "msg_755372ac2aa44f5280e0d77f",
+                "status": "completed",
+                "role": "assistant",
+                "content": [
+                  {
+                    "type": "output_text",
+                    "text": "Large matt porcelain tiles."
+                  }
+                ]
+              }
+            ],
+            "model": "stand-in",
+            "meta": {
+              "run_id": "1edbdb81-39dd-426a-8617-aa09ae4cc925",
+              "response_started_at": 1798379798.308352,
+              "response_ended_at": 1798379798.5525606
+            },
+            "done": true,
+            "usage": {
+              "incomplete": true
+            },
+            "timestamp": 1798379798,
+            "childrenIds": [],
+            "modelIdx": 0,
+            "contextBreakdown": {
+              "system": 0,
+              "summary": 0,
+              "tools": 10697
+            },
+            "followUps": []
+          },
+          "974a7305-5e3f-4b0e-bd07-9fe0b1b07383": {
+            "id": "974a7305-5e3f-4b0e-bd07-9fe0b1b07383",
+            "user_id": "03bf7448-abf9-411e-bbe4-e7d055d1383b",
+            "role": "user",
+            "content": "Which tiles for a small kitchen?",
+            "timestamp": 1798379798,
+            "parentId": null,
+            "childrenIds": [
+              "53a11bd9-74d3-4d85-8479-21ec3040fcf6",
+              "485f33b6-3e4f-48c7-a134-32de50a37bd9"
+            ],
+            "user": {
+              "id": "03bf7448-abf9-411e-bbe4-e7d055d1383b",
+              "name": "Nora"
+            },
+            "models": [
+              "stand-in"
+            ]
+          },
+          "485f33b6-3e4f-48c7-a134-32de50a37bd9": {
+            "id": "485f33b6-3e4f-48c7-a134-32de50a37bd9",
+            "user_id": "03bf7448-abf9-411e-bbe4-e7d055d1383b",
+            "role": "assistant",
+            "parentId": "974a7305-5e3f-4b0e-bd07-9fe0b1b07383",
+            "content": "Small hexagon tiles.",
+            "output": [
+              {
+                "type": "message",
+                "id": "msg_6eb54dbe571946faab8b9d49",
+                "status": "completed",
+                "role": "assistant",
+                "content": [
+                  {
+                    "type": "output_text",
+                    "text": "Small hexagon tiles."
+                  }
+                ]
+              }
+            ],
+            "model": "stand-in",
+            "meta": {
+              "run_id": "6766fa55-f22b-4296-9554-d8d48848ee77",
+              "response_started_at": 1798379801.8359272,
+              "response_ended_at": 1798379801.955815
+            },
+            "done": true,
+            "usage": {
+              "incomplete": true
+            },
+            "timestamp": 1798379801,
+            "childrenIds": [
+              "74404a33-dff7-401e-9ad4-b5b8bf9f926e"
+            ],
+            "modelIdx": 0,
+            "contextBreakdown": {
+              "system": 0,
+              "summary": 0,
+              "tools": 10697
+            },
+            "followUps": []
+          },
+          "62ce8ada-fd65-4936-8ea0-7cb08d66a687": {
+            "id": "62ce8ada-fd65-4936-8ea0-7cb08d66a687",
+            "user_id": "03bf7448-abf9-411e-bbe4-e7d055d1383b",
+            "role": "assistant",
+            "parentId": "74404a33-dff7-401e-9ad4-b5b8bf9f926e",
+            "content": "Grey epoxy grout, 2 mm joints.",
+            "output": [
+              {
+                "type": "reasoning",
+                "id": "r_ac8b3aaa13f34348bd412ea7",
+                "status": "completed",
+                "start_tag": "<think>",
+                "end_tag": "</think>",
+                "attributes": {
+                  "type": "reasoning_content"
+                },
+                "content": [
+                  {
+                    "type": "output_text",
+                    "text": "The user wants something easy to clean."
+                  }
+                ],
+                "summary": null,
+                "started_at": 1798379804.7661664,
+                "ended_at": 1798379804.7668462,
+                "duration": 0
+              },
+              {
+                "type": "message",
+                "id": "msg_d39d86c3a139436e8dedcbc6",
+                "status": "completed",
+                "role": "assistant",
+                "content": [
+                  {
+                    "type": "output_text",
+                    "text": "Grey epoxy grout, 2 mm joints."
+                  }
+                ]
+              }
+            ],
+            "model": "stand-in",
+            "meta": {
+              "run_id": "83a082e4-1f58-41e7-a3d8-846e4bedf485",
+              "response_started_at": 1798379804.6550608,
+              "response_ended_at": 1798379804.7695189
+            },
+            "done": true,
+            "usage": {
+              "incomplete": true
+            },
+            "timestamp": 1798379804,
+            "childrenIds": [],
+            "modelIdx": 0,
+            "contextBreakdown": {
+              "system": 0,
+              "summary": 0,
+              "tools": 10697
+            },
+            "followUps": []
+          },
+          "74404a33-dff7-401e-9ad4-b5b8bf9f926e": {
+            "id": "74404a33-dff7-401e-9ad4-b5b8bf9f926e",
+            "user_id": "03bf7448-abf9-411e-bbe4-e7d055d1383b",
+            "role": "user",
+            "parentId": "485f33b6-3e4f-48c7-a134-32de50a37bd9",
+            "content": "And which grout?",
+            "timestamp": 1798379804,
+            "childrenIds": [
+              "62ce8ada-fd65-4936-8ea0-7cb08d66a687"
+            ],
+            "user": {
+              "id": "03bf7448-abf9-411e-bbe4-e7d055d1383b",
+              "name": "Nora"
+            },
+            "models": [
+              "stand-in"
+            ]
+          }
+        },
+        "currentId": "62ce8ada-fd65-4936-8ea0-7cb08d66a687"
+      }
+    },
+    "updated_at": 1798379804,
+    "created_at": 1798379798,
+    "share_id": null,
+    "archived": false,
+    "pinned": false,
+    "meta": {
+      "tags": [
+        "home"
+      ]
+    },
+    "variables": {},
+    "folder_id": null,
+    "task_id": null,
+    "todos": null,
+    "summary": null,
+    "current_message_id": "62ce8ada-fd65-4936-8ea0-7cb08d66a687",
+    "context_usage": null
+  }
+]

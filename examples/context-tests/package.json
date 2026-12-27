@@ -1,0 +1,19 @@
+{
+  "name": "example-context-tests",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node run.ts",
+    "test": "node --test provider.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@mirabase/sdk": "file:../../integrations/.sdk/mirabase-sdk-0.12.0.tgz",
+    "promptfoo": "0.128.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "typescript": "6.0.3"
+  }
+}

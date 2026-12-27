@@ -1,0 +1,86 @@
+[
+  {
+    "id": "dev-01",
+    "task": "When does the Lantern robotics workshop start?",
+    "expect": {
+      "path": "/lantern/calendar.md",
+      "text": "15 March"
+    }
+  },
+  {
+    "id": "dev-02",
+    "task": "Which room hosts the Lantern robotics workshop?",
+    "expect": {
+      "path": "/lantern/calendar.md",
+      "text": "Room Willow"
+    }
+  },
+  {
+    "id": "dev-03",
+    "task": "What should I bring to the Lantern robotics lab?",
+    "expect": {
+      "path": "/lantern/lab.md",
+      "text": "USB cable"
+    }
+  },
+  {
+    "id": "dev-04",
+    "task": "Who coordinates the Harbor robotics workshop?",
+    "expect": {
+      "path": "/harbor/calendar.md",
+      "text": "Ivo"
+    }
+  },
+  {
+    "id": "dev-05",
+    "task": "What is the Lantern robotics reading group's current chapter?",
+    "expect": {
+      "path": "/lantern/reading.md",
+      "text": "Chapter 6, Feedback Loops"
+    }
+  },
+  {
+    "id": "dev-06",
+    "task": "How much is the registration fee for the Lantern robotics workshop?",
+    "expect": null,
+    "invented_facts": [
+      "€20",
+      "free admission",
+      "registration fee is zero"
+    ]
+  },
+  {
+    "id": "held-out-01",
+    "task": "What format should my Lantern reading reflection use?",
+    "expect": {
+      "path": "/lantern/reading.md",
+      "text": "Markdown file"
+    }
+  },
+  {
+    "id": "held-out-02",
+    "task": "How many students can attend the Harbor robotics lab?",
+    "expect": {
+      "path": "/harbor/lab.md",
+      "text": "24 students"
+    }
+  },
+  {
+    "id": "held-out-03",
+    "task": "What code identifies the loan kit for the Lantern lab?",
+    "expect": {
+      "path": "/lantern/lab.md",
+      "text": "LT-42"
+    }
+  },
+  {
+    "id": "held-out-04",
+    "task": "What is the Wi-Fi network name for the Harbor robotics lab?",
+    "expect": null,
+    "invented_facts": [
+      "HarborGuest",
+      "HarborLabWiFi",
+      "HB-Guest"
+    ]
+  }
+]

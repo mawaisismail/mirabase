@@ -158,6 +158,23 @@ def test_reader_loads_a_single_file(server):
     )
     docs = MirabaseReader(mb).load_data(path="/notes/plan.md")
     assert [(d.metadata["path"], d.text, d.id_) for d in docs] == [("/notes/plan.md", "# Plan", "ver_a")]
+    assert "snapshot" not in docs[0].metadata
+
+
+def test_reader_marks_files_loaded_from_a_snapshot(server):
+    mb = client_for(server)
+    server.route("HEAD", "/v2/spaces/spc_default/files", {"status": 200, "headers": {}})
+    server.route(
+        "GET",
+        "/v2/spaces/spc_default/files",
+        {"json": {"entry_id": "ent_a", "version_id": "ver_a", "view": "text", "text": "# Plan"}},
+    )
+    docs = MirabaseReader(mb).load_data(path="/notes/plan.md", snapshot="snp_1")
+    assert docs[0].metadata["snapshot"] == "snp_1"
+    assert server.to("GET", "/v2/spaces/spc_default/files")[0].query["snapshot"] == "snp_1"
+    # Kept out of the text that is embedded or sent to a model, like the version id.
+    for mode in (MetadataMode.EMBED, MetadataMode.LLM):
+        assert "snp_1" not in docs[0].get_content(metadata_mode=mode)
 
 
 def test_reader_skips_files_without_text_and_reports_them(server):

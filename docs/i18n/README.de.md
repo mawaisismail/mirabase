@@ -951,7 +951,7 @@ Der [Engineering-Überblick](https://mirabase.io/roadmap/overview) ordnet jede K
 
 Jeder kann ein Issue eröffnen, ohne vorher zu fragen: [einen Fehler melden](https://github.com/mirabase/mirabase/issues/new?template=bug_report.yml), [eine Funktion vorschlagen](https://github.com/mirabase/mirabase/issues/new?template=feature_request.yml), [um die Anbindung eines Tools bitten](https://github.com/mirabase/mirabase/issues/new?template=integration_request.yml), [einen Anwendungsfall teilen](https://github.com/mirabase/mirabase/issues/new?template=use_case.yml), [auf unklare Dokumentation hinweisen](https://github.com/mirabase/mirabase/issues/new?template=documentation.yml) oder [ein Issue ohne Vorlage eröffnen](https://github.com/mirabase/mirabase/issues/new?template=BLANK_ISSUE).
 
-Pull Requests sind willkommen: Beginne mit [CONTRIBUTING.md](../../CONTRIBUTING.md).
+Pull Requests sind willkommen: Such dir unter [Start here](https://github.com/mirabase/mirabase/issues/151) eine Aufgabe aus oder bring deinen eigenen Fix mit. Die Schritte stehen in [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
 <details><summary>Wie Beiträge geprüft werden und wo du anfangen kannst</summary>
 

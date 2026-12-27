@@ -12,6 +12,8 @@ Claude Code moves the release from Friday to Monday in `launch.md`. Once Mirabas
 
 [Run it locally](#run-it-in-one-container) · [Connect an agent](#connect-your-agent-or-your-code) · [Self-host Mirabase](#deploy) · [See the benchmarks](docs/benchmarks.md)
 
+[Open an issue](https://github.com/mirabase/mirabase/issues/new/choose) when something is broken, missing or unclear. Anyone with a GitHub account is welcome, even without a fix.
+
 <p align="center"><img alt="The Mirabase console's memory graph: the whole map, then the pointer moves to the memory 'The Tern launch is on March 18.' and its three source files light up, the view zooms in around it, its card opens listing those sources, and the view zooms back out to the whole map." src="docs/assets/films/console-graph.gif" width="820"></p>
 <p align="center"><sub><strong>Trace an agent's memory back to its sources.</strong> Select a memory in the console's interactive graph (<code>mirabase web</code>) to see the files that support it; each extracted memory cites its source version and sentence.</sub></p>
 
@@ -807,7 +809,7 @@ Licenses and what each open-source system stores: [docs/comparison.md](docs/comp
 
 ### Can I bring my data from Mem0, Zep, Letta, Hindsight or another memory system?
 
-Yes: one command, for Mem0, Zep, Graphiti, Letta, Hindsight, MemOS, LangGraph and LangMem stores, Supermemory, Cognee and ChatGPT or Claude exports, and for anything else in a documented JSON Lines format. `npx @mirabase/migrate <source> <export>` reads the export on your disk, never contacts the other service, prints what it will write, and imports it when you add `--apply`; running it again adds what is new, corrects edited memories in place and writes nothing twice ([how to migrate](#migrate)).
+Yes: one command, for Mem0, Zep, Graphiti, Letta, Hindsight, MemOS, LangGraph and LangMem stores, Supermemory, Cognee and ChatGPT, Claude or Open WebUI exports, and for anything else in a documented JSON Lines format. `npx @mirabase/migrate <source> <export>` reads the export on your disk, never contacts the other service, prints what it will write, and imports it when you add `--apply`; running it again adds what is new, corrects edited memories in place and writes nothing twice ([how to migrate](#migrate)).
 
 ### How does Mirabase perform on benchmarks?
 
@@ -970,11 +972,11 @@ The [Engineering Overview](https://mirabase.io/roadmap/overview) maps each compo
 
 Anyone can open an issue, without asking first: [report a bug](https://github.com/mirabase/mirabase/issues/new?template=bug_report.yml), [request a feature](https://github.com/mirabase/mirabase/issues/new?template=feature_request.yml), [ask us to connect a tool](https://github.com/mirabase/mirabase/issues/new?template=integration_request.yml), [share a use case](https://github.com/mirabase/mirabase/issues/new?template=use_case.yml), [point out unclear docs](https://github.com/mirabase/mirabase/issues/new?template=documentation.yml) or [open a blank one](https://github.com/mirabase/mirabase/issues/new?template=BLANK_ISSUE).
 
-Pull requests are welcome: start with [CONTRIBUTING.md](CONTRIBUTING.md).
+Pull requests are welcome: pick a task from [Start here](https://github.com/mirabase/mirabase/issues/151) or bring your own fix, and see [CONTRIBUTING.md](CONTRIBUTING.md) for the steps.
 
 <details><summary>How contributions are reviewed, and where to start</summary>
 
-Every approved pull request lands on `main` in a commit that credits you with a `Co-authored-by` line, and the release notes of the next version list you; the pull request is then labeled `landed` and closed with a link to that commit ([how it reaches main](CONTRIBUTING.md#how-approved-pull-requests-reach-main-for-now)). Read [CONTRIBUTING.md](CONTRIBUTING.md) for [where help is most wanted](CONTRIBUTING.md#where-help-is-most-wanted), what we do not accept, setup, tests to run, and how changes are reviewed; [triage.md](docs/community/triage.md) says how quickly issues and pull requests get an answer. If you use Claude Code or Codex, it reads [AGENTS.md](AGENTS.md): tell it what you want to build, and it starts with this repository's layout, commands, and rules.
+A maintainer squash-merges every approved pull request into `main`, the commit keeps you as the author, and the release notes of the next version list you ([how it reaches main](CONTRIBUTING.md#how-approved-pull-requests-reach-main)). Read [CONTRIBUTING.md](CONTRIBUTING.md) for [where help is most wanted](CONTRIBUTING.md#where-help-is-most-wanted), what we do not accept, setup, tests to run, and how changes are reviewed; [triage.md](docs/community/triage.md) says how quickly issues and pull requests get an answer. If you use Claude Code or Codex, it reads [AGENTS.md](AGENTS.md): tell it what you want to build, and it starts with this repository's layout, commands, and rules.
 
 </details>
 

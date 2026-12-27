@@ -142,7 +142,7 @@ The agent now has the tools listed in [MCP](mcp.md#tools), such as `mira.files.r
 
 ## Next
 
-- Write, edit, revert and search with the SDKs: `examples/quickstart.mjs`, `examples/quickstart.py`; this whole page as one script: `examples/quickstart.sh`.
+- This whole page as one script: `examples/quickstart.sh` with curl, or `examples/quickstart.mjs` with the TypeScript SDK. Write, edit, revert and search with the Python SDK: `examples/quickstart.py`.
 - [Concepts](concepts.md), [REST API](api.md), [Self-hosting](self-hosting.md).
 - Stop the starter and keep its data: `docker compose -f compose.quickstart.yml down`. Start it again with `docker compose -f compose.quickstart.yml up -d --wait`.
 

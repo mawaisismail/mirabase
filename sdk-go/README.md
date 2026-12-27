@@ -150,10 +150,10 @@ The client is safe for concurrent use. Printing it (`%v`, `%+v`, `%#v`) or encod
 
 | Area | Methods |
 | --- | --- |
-| Files | `Files.Write`, `WriteString`, `Upload` (streamed from an `io.ReaderAt`, up to the server's per-file limit, 100 MiB by default), `Read`, `ReadIfChanged`, `ReadText`, `ReadTextWindow`, `Stat`, `Delete`, `Versions`; `Tree.List` |
+| Files | `Files.Write`, `WriteString`, `Upload` (streamed from an `io.ReaderAt`, up to the server's per-file limit, 100 MiB by default), `Read`, `ReadIfChanged`, `ReadText`, `ReadTextWindow`, `Stat`, `Delete`, `Versions`, `Diff`; `Tree.List` |
 | Changes | `Changes.List` (one page of a Space's change feed from a cursor, filtered by `ActorID`, `ExcludeActor`, `SessionID` and `ConnectionID`), `Watch` (follows the feed with long polls and reconnects; `ExcludeActor: "me"` skips your own writes) |
 | Spaces | `Spaces.List`, `Get`, `Default`, `Create`, `Update`, `Ensure`, `FindByExternalID`, `Delete`; `Client.Space`, `SpaceFor`, `SpaceID` |
-| Entries | `Entries.List`, `Get`, `Delete`, `Restore` (out of the trash); `ListVersions`, `Revert` (an older version becomes the latest, as a new version) |
+| Entries | `Entries.List`, `Get`, `Delete`, `Restore` (out of the trash); `ListVersions`, `Diff`, `Revert` (an older version becomes the latest, as a new version) |
 | Retrieval | `Search`, `Context`, `ContextFeedback`, `Answer`, `AnswerStream` |
 | Memory | `Remember`, `RememberMessages`, `Recall`, `Forget` (the [short path](#short-path)); `Conversations.Add` (chat history in, memories out); `Memories.List`, `Create`, `Get`, `Forget`, `Restore` (bring a forgotten memory back; since 0.11.5) |
 | Account | `Whoami`; `Keys.List`, `Get`; `Usage.Summary`, `Limits`; `Billing.Balance`, `Ledger` (Mirabase Cloud only: a self-hosted server answers 404) |
@@ -168,8 +168,8 @@ is sent.
 the window is `Truncated`, read on from its `NextOffset`, with `Version` set to the first window's `VersionID` so a
 file changed halfway through can't mix two versions.
 
-Not in the Go SDK yet (the TypeScript and Python SDKs have them): branches and proposals, diffs and reading one
-version, edits and batch writes, snapshots, webhooks (managing them: create, list, rotate, deliveries), the change
+Not in the Go SDK yet (the TypeScript and Python SDKs have them): branches and proposals (and their diffs), reading
+one version, edits and batch writes, snapshots, webhooks (managing them: create, list, rotate, deliveries), the change
 activity summary and the change feed of a branch, key creation and rotation, billing alerts and controls, memory
 review, correction and undo, and the LLM client wrappers. Except for the wrappers, which are SDK code, each of these
 is an operation of the HTTP API: call it with `net/http` meanwhile.

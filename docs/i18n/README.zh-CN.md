@@ -971,7 +971,7 @@ Mirabase 可以通过以下方式扩展：HTTP API（`/v2`，接口描述见 `GE
 
 任何人都可以直接提 issue，不用事先询问：[报告缺陷](https://github.com/mirabase/mirabase/issues/new?template=bug_report.yml)、[请求功能](https://github.com/mirabase/mirabase/issues/new?template=feature_request.yml)、[请求接入某个工具](https://github.com/mirabase/mirabase/issues/new?template=integration_request.yml)、[分享用例](https://github.com/mirabase/mirabase/issues/new?template=use_case.yml)、[指出文档不清楚的地方](https://github.com/mirabase/mirabase/issues/new?template=documentation.yml)，或[提交空白 issue](https://github.com/mirabase/mirabase/issues/new?template=BLANK_ISSUE)。
 
-欢迎提交 Pull Request：请先阅读 [CONTRIBUTING.md](../../CONTRIBUTING.md)。
+欢迎提交 Pull Request：你可以从 [Start here](https://github.com/mirabase/mirabase/issues/151) 挑一个任务，也可以直接提自己的修复。步骤见 [CONTRIBUTING.md](../../CONTRIBUTING.md)。
 
 <details><summary>贡献如何审核，以及从哪里开始</summary>
 

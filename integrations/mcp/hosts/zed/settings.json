@@ -1,0 +1,10 @@
+{
+  "context_servers": {
+    "mirabase": {
+      "url": "https://api.mirabase.io/mcp/lean",
+      "headers": {
+        "Authorization": "Bearer <your Mirabase API key>"
+      }
+    }
+  }
+}

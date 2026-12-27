@@ -56,6 +56,8 @@ export interface Ledger {
   has(item: PlanItem): ItemState;
   recordOf(item: PlanItem): StateRecord | undefined;
   record(record: StateRecord): void;
+  /** Total recorded lines for the item, including undo and aliases, when the ledger keeps history. */
+  recordCount?(item: PlanItem): number;
 }
 
 export interface ApplyOptions extends Placement {
@@ -331,9 +333,15 @@ export function provenance(item: PlanItem, source: Source | string): Record<stri
   return out;
 }
 
-/** The idempotency key of one write, including the previous digest for a changed item and the start of a conversation tail. */
-export function idempotencyKeyOf(source: string, key: string, digest: string, start?: number, previousDigest?: string): string {
-  const parts = [key, digest, ...(start === undefined ? [] : [String(start)]), ...(previousDigest === undefined ? [] : ["previous", previousDigest])];
+/** The idempotency key of one write, including its history, a changed item's previous digest and the start of a conversation tail. */
+export function idempotencyKeyOf(source: string, key: string, digest: string, start?: number, previousDigest?: string, recordCount = 0): string {
+  const parts = [
+    key,
+    digest,
+    ...(start === undefined ? [] : [String(start)]),
+    ...(previousDigest === undefined ? [] : ["previous", previousDigest]),
+    ...(recordCount > 0 ? ["history", String(recordCount)] : []),
+  ];
   return `migrate-${source}-${createHash("sha256").update(parts.join("\u0000")).digest("hex").slice(0, 40)}`;
 }
 
@@ -690,9 +698,10 @@ export async function applyPlan(target: Target, plan: Plan, options: ApplyOption
     }
     const state = ledger.has(item);
     const record = ledger.recordOf(item);
-    // A revert must not replay the original write, but retrying the same change must keep its key.
+    // A new write after an edit or undo must not replay an earlier one. A failed write appends nothing, so its retry keeps the key.
     const named = options.run === undefined ? item.key : `${item.key}\u0000${options.run}`;
-    const keyFor = (start?: number) => idempotencyKeyOf(plan.source, named, item.digest, start, state === "changed" ? record?.d : undefined);
+    const recordCount = ledger.recordCount?.(item) ?? 0;
+    const keyFor = (start?: number) => idempotencyKeyOf(plan.source, named, item.digest, start, state === "changed" ? record?.d : undefined, recordCount);
     const destination = destinationOf(item.owner);
     let counted: "written" | "updated" | "done" | "left" = "written";
     try {

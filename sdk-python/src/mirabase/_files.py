@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from datetime import datetime
 from email.message import Message
-from typing import Any, BinaryIO, Iterator, Sequence
+from typing import Any, BinaryIO, Iterator, Mapping, Sequence
 
 from ._errors import MirabaseConfigError, MirabaseError
 from ._generated import types
@@ -136,6 +136,90 @@ def instant(value: str | datetime | None) -> str | None:
     if value.tzinfo is None or value.utcoffset() is None:
         raise ValueError("occurred_at needs a timezone: pass an aware datetime or an RFC 3339 string with an offset")
     return value.isoformat()
+
+
+def _invalid_upload_response(message: str) -> MirabaseError:
+    return MirabaseError(
+        status=0,
+        code="invalid_response",
+        message=message,
+        retryable=False,
+        operation="uploads_parts",
+    )
+
+
+def _valid_upload_part_number(value: Any, total: int) -> int:
+    if not isinstance(value, int) or isinstance(value, bool) or value < 1 or value > total:
+        raise _invalid_upload_response(f"The service returned an out-of-range upload part number: {value}.")
+    return value
+
+
+def _plan_upload_parts(
+    response: Any,
+    requested: Sequence[int],
+    total: int,
+    known_etags: Mapping[int, str],
+    *,
+    require_all: bool,
+) -> tuple[dict[int, str], list[types.UploadPartTarget]]:
+    if not isinstance(response, Mapping):
+        raise _invalid_upload_response("The upload parts response must be an object.")
+    raw_data = response.get("data")
+    if not isinstance(raw_data, list):
+        raise _invalid_upload_response("The upload parts response has no valid target list.")
+    raw_received = response.get("received")
+    if raw_received is not None and not isinstance(raw_received, list):
+        raise _invalid_upload_response("The upload parts response has no valid received list.")
+    allowed = set(requested)
+    received: dict[int, str] = {}
+    for item in raw_received or []:
+        if not isinstance(item, Mapping):
+            raise _invalid_upload_response("The service returned an invalid received upload part.")
+        number = _valid_upload_part_number(item.get("part_number"), total)
+        if number not in allowed:
+            raise _invalid_upload_response(f"The service returned an unrequested upload part number: {number}.")
+        etag = item.get("etag")
+        if not isinstance(etag, str) or not etag.strip():
+            raise _invalid_upload_response(f"The service returned no valid ETag for upload part {number}.")
+        prior = received.get(number, known_etags.get(number))
+        if prior is not None and prior != etag:
+            raise _invalid_upload_response(f"The service returned conflicting ETags for upload part {number}.")
+        received[number] = etag
+    urls: dict[int, str] = {}
+    targets: list[types.UploadPartTarget] = []
+    for item in raw_data:
+        if not isinstance(item, Mapping):
+            raise _invalid_upload_response("The service returned an invalid upload part target.")
+        number = _valid_upload_part_number(item.get("part_number"), total)
+        if number not in allowed:
+            raise _invalid_upload_response(f"The service returned an unrequested upload part number: {number}.")
+        url = item.get("url")
+        if not isinstance(url, str) or not url.strip():
+            raise _invalid_upload_response(f"The service returned no upload URL for part {number}.")
+        if number in received or number in known_etags:
+            raise _invalid_upload_response(f"The service both received and requested upload for part {number}.")
+        previous_url = urls.get(number)
+        if previous_url is not None:
+            if previous_url != url:
+                raise _invalid_upload_response(f"The service returned conflicting upload URLs for part {number}.")
+            continue
+        urls[number] = url
+        targets.append({"part_number": number, "url": url})
+    if require_all:
+        missing = [
+            number
+            for number in requested
+            if number not in received and number not in urls and number not in known_etags
+        ]
+        if missing:
+            raise MirabaseError(
+                status=0,
+                code="upload_incomplete",
+                message=f"The service did not offer parts {missing}.",
+                action="start_new_upload",
+                retryable=False,
+            )
+    return received, targets
 
 
 class Files(Resource):
@@ -600,17 +684,17 @@ class Files(Resource):
                     refreshed = self._ops.uploads_parts(
                         upload_id=upload_id, body={"part_numbers": [number]}, options=step
                     )
-                    fresh = refreshed["data"]
-                    if not fresh:
-                        for part in refreshed.get("received", []):
-                            if part["part_number"] == number:
-                                # The part had arrived, and only the answer to it was lost.
-                                etags[number] = part["etag"]
-                                return
+                    fresh_received, fresh_targets = _plan_upload_parts(
+                        refreshed, [number], total, {}, require_all=False
+                    )
+                    if number in fresh_received:
+                        etags[number] = fresh_received[number]
+                        return
+                    if not fresh_targets:
                         raise
                     refreshed_headers = refreshed.get("required_headers")
                     fresh_headers = dict(refreshed_headers) if refreshed_headers is not None else headers
-                    etags[number] = self._http.put_part(fresh[0]["url"], body, fresh_headers, step)
+                    etags[number] = self._http.put_part(fresh_targets[0]["url"], body, fresh_headers, step)
 
             with ThreadPoolExecutor(PART_CONCURRENCY) as pool:
                 for first in range(1, total + 1, PARTS_PER_REQUEST):
@@ -618,23 +702,11 @@ class Files(Resource):
                     targets = self._ops.uploads_parts(
                         upload_id=upload_id, body={"part_numbers": numbers}, options=step
                     )
-                    headers = dict(targets["required_headers"])
-                    batch: list[types.UploadPartTarget] = []
-                    seen_numbers: set[int] = set()
-                    for target in targets["data"]:
-                        number = target["part_number"]
-                        if not isinstance(number, int) or isinstance(number, bool) or number < 1 or number > total:
-                            raise MirabaseError(
-                                status=0,
-                                code="invalid_response",
-                                message=f"The service returned an out-of-range upload part number: {number}.",
-                                retryable=False,
-                                operation="uploads_parts",
-                            )
-                        if number in seen_numbers:
-                            continue
-                        seen_numbers.add(number)
-                        batch.append(target)
+                    received, batch = _plan_upload_parts(targets, numbers, total, etags, require_all=True)
+                    etags.update(received)
+                    if not batch:
+                        continue
+                    headers = dict(targets.get("required_headers") or {})
                     # list() re-raises exceptions from the worker threads.
                     list(pool.map(lambda target: send_part(target, headers), batch))
             missing = [number for number in range(1, total + 1) if number not in etags]

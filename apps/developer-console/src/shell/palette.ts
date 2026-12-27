@@ -21,19 +21,25 @@ export type PaletteItem = {
   readonly run: () => void
 }
 
+/** The text as it is compared: in lower case and without accents, however the accents are encoded. */
+function folded(text: string): string {
+  return text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "")
+}
+
 /**
- * The rows that match every word of the query: in the label first, then in the keywords, then in the group name.
+ * The rows that match every word of the query, whatever its case and accents: in the label first, then in the keywords,
+ * then in the group name.
  * Without a query every row, in the given order; with one, the best match first and equal matches in the given order.
  */
 export function filterPaletteItems<T extends Pick<PaletteItem, "label" | "keywords" | "group">>(items: readonly T[], query: string): readonly T[] {
-  const trimmed = query.trim().toLowerCase()
+  const trimmed = folded(query).trim()
   if (trimmed === "") return items
   const tokens = trimmed.split(/\s+/u).filter(Boolean)
   return items
     .map((item, at) => {
-      const label = item.label.toLowerCase()
-      const keywords = item.keywords.toLowerCase()
-      const group = item.group.toLowerCase()
+      const label = folded(item.label)
+      const keywords = folded(item.keywords)
+      const group = folded(item.group)
       let score = 0
       for (const token of tokens) {
         if (label.startsWith(token)) score += 6

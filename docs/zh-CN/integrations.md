@@ -23,6 +23,7 @@ description: "通过官方 SDK 之上的轻量集成包，把 Mirabase 用作 Ve
 | Mastra | `@mirabase/mastra` | 工具、记忆处理器 | `@mastra/core` 1.83.0 | [Mastra](#mastra) |
 | CrewAI | `mirabase-crewai` | 工具、`Knowledge` 来源、团队 `Memory` | `crewai` 1.15.54 | [CrewAI](../integrations/crewai.md) |
 | Google ADK | `mirabase-google-adk`（未上 PyPI，从仓库构建） | 记忆服务、工具 | `google-adk` 2.17.1 | [Google ADK](../integrations/google-adk.md) |
+| Microsoft Agent Framework | `mirabase-agent-framework`（未上 PyPI，从仓库构建） | 调用模型前从已绑定的 Space 召回记忆 | `agent-framework-core` 1.29.0 | [Python 配置](../../integrations/python/agent-framework/README.md) |
 | Strands Agents（Python） | 不需要集成包：用 Strands 自带的 `MCPClient` | 六个 MCP 工具：搜索、读取、保存、遗忘、列出 Space、版本历史 | `strands-agents` 1.70.0 | [Strands Agents](../integrations/strands.md) |
 | Open Multi-Agent（TypeScript） | 无，复制一个文件即可：[`mirabase-store.ts`](../../examples/open-multi-agent/mirabase-store.ts) | 供多个进程中的 Agent 使用的共享记忆、检查点和审批（`MemoryStore`） | `@open-multi-agent/core` 1.28.1 | [Open Multi-Agent](../integrations/open-multi-agent.md) |
 | Dify | Dify Marketplace 上的 [Mirabase 插件](https://marketplace.dify.ai/plugin/mirabase/mirabase) | 两个只读工具：文件搜索、带引用的回答 | 插件 0.1.0 | [Dify](../integrations/dify.md) |
@@ -52,7 +53,7 @@ pip install mirabase-crewai
 - 在 Debian、Ubuntu 或 Homebrew 的 Python 上，`pip install` 会拒绝在虚拟环境之外安装（PEP 668）：先运行 `python3 -m venv .venv && . .venv/bin/activate`。
 - 各包的版本号与 SDK 相同，并依赖同一次版本的 SDK（`@mirabase/sdk` 或 `mirabase`）。pip 会自动安装 SDK；用 npm 时，按上面的写法在安装命令里写上它。
 - TypeScript 包需要 Node.js 22 或更新版本。Python 包需要 Python 3.11 或更新版本，`mirabase-crewai` 需要 3.11 至 3.13。
-- `mirabase-google-adk` 与其他包一起测试，但暂不随版本发布；从 [integrations/python/google-adk](../../integrations/python/google-adk/README.md) 构建。
+- `mirabase-google-adk` 和 `mirabase-agent-framework` 与其他包一起测试，但暂不随版本发布；从 [integrations/python/google-adk](../../integrations/python/google-adk/README.md) 和 [integrations/python/agent-framework](../../integrations/python/agent-framework/README.md) 构建。
 
 同一目录还有两个工具。`@mirabase/mcp` 把 Mirabase 添加到本机的 Agent 客户端，见 [本机的所有客户端](../mcp.md#all-clients-on-this-machine)。
 

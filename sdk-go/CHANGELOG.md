@@ -2,6 +2,18 @@
 
 All notable changes to the Mirabase Go SDK. The version follows the TypeScript and Python SDKs of the same release.
 
+## Unreleased
+
+- Fixed: repeating a `Files.Upload` multipart upload with the same idempotency key after a crash now continues with the
+  parts that arrived, where it used to fail with `upload_incomplete`. `Files.Upload` reads `received` from initial
+  `POST /v2/uploads/{upload_id}/parts` responses (0.12.0 only checked `received` after a `403` refresh), checks each
+  batch before uploading any of its parts (rejecting out-of-range, unrequested, empty, conflicting or overlapping
+  entries with non-retryable `invalid_response` and `Retryable: false`, and failing with `upload_incomplete` when a
+  requested part is missing), rejects empty or white-space-only `ETag` headers on part `PUT`s with
+  `upload_part_no_etag`, and completes in ascending part-number order.
+- `Entries.Diff` and `Files.Diff` compare two versions of a file (`GET /v2/entries/{entry_id}/diff` and
+  `GET /v2/spaces/{space_id}/files/diff`), returning a `VersionDiff`.
+
 ## 0.12.0
 
 - `Memory.Author` says who wrote a project memory, and `Memory.Similar` on a memory that was just created lists close project memories that also count. `SearchHit`, `SearchMemory` and `ContextItem` have `Author` too.

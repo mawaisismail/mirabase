@@ -78,4 +78,6 @@ class MirabaseLoader(BaseLoader):
                     metadata[key] = node[key]
             if self.branch is not None:
                 metadata["branch"] = self.branch
+            if self.snapshot is not None:
+                metadata["snapshot"] = self.snapshot
             yield Document(page_content=content.get("text") or "", id=content.get("version_id"), metadata=metadata)

@@ -131,6 +131,38 @@ The client keeps a few idle connections open; `with Mirabase() as mb:` (or `mb.c
 `AsyncMirabase` runs each request on a worker thread (`asyncio.to_thread`), so the package needs no HTTP library;
 cancelling a task stops waiting, not the request in flight.
 
+## Read a file only when it changed
+
+`mb.files.read_if_changed(path, etag)` downloads a file only when it is no longer the version you hold:
+
+```python
+from mirabase import Mirabase
+
+mb = Mirabase()  # reads MIRABASE_API_KEY and MIRABASE_API_URL
+path = "/notes/plan.md"
+mb.files.write(path, "We ship on Friday.\n")
+
+etag = mb.files.read(path).etag  # keep the etag of what you read
+
+
+def ask_again():
+    global etag
+    file = mb.files.read_if_changed(path, etag)
+    if file is None:
+        print("unchanged")  # nothing was downloaded
+        return
+    etag = file.etag  # the etag for next time
+    print("changed:", file.text().strip(), etag)
+
+
+ask_again()  # unchanged
+mb.files.write(path, "We ship on Monday.\n")
+ask_again()  # changed: We ship on Monday. "ver_..."
+```
+
+The `etag` can come from an earlier read (`file.etag`), from a write (`written["entry"]["file"]["etag"]`) or from a
+`tree` listing (`node["etag"]`, on files). Pass it back exactly as you received it, including the quotes.
+
 ## Read a retrieval trace
 
 You can read your own traces with a key that has `knowledge:read` and no Space or metadata restrictions.

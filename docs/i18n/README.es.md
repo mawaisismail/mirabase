@@ -955,7 +955,7 @@ La [Visión general de ingeniería](https://mirabase.io/roadmap/overview) relaci
 
 Cualquiera puede abrir un issue sin preguntar antes: [informar de un error](https://github.com/mirabase/mirabase/issues/new?template=bug_report.yml), [solicitar una función](https://github.com/mirabase/mirabase/issues/new?template=feature_request.yml), [pedir que conectemos una herramienta](https://github.com/mirabase/mirabase/issues/new?template=integration_request.yml), [compartir un caso de uso](https://github.com/mirabase/mirabase/issues/new?template=use_case.yml), [señalar documentación poco clara](https://github.com/mirabase/mirabase/issues/new?template=documentation.yml) o [abrir un issue en blanco](https://github.com/mirabase/mirabase/issues/new?template=BLANK_ISSUE).
 
-Los pull requests son bienvenidos: empieza por [CONTRIBUTING.md](../../CONTRIBUTING.md).
+Las pull requests son bienvenidas: elige una tarea en [Start here](https://github.com/mirabase/mirabase/issues/151) o trae tu propia corrección. Los pasos están en [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
 <details><summary>Cómo se revisan las contribuciones y por dónde empezar</summary>
 

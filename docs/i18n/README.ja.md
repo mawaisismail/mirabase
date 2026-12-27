@@ -951,7 +951,7 @@ Mirabase は次の方法で拡張できます。HTTP API（`/v2`。`GET /v2/open
 
 Issue は事前の確認なしに誰でも作成できます: [バグを報告する](https://github.com/mirabase/mirabase/issues/new?template=bug_report.yml)、[機能をリクエストする](https://github.com/mirabase/mirabase/issues/new?template=feature_request.yml)、[ツールとの接続をリクエストする](https://github.com/mirabase/mirabase/issues/new?template=integration_request.yml)、[使用例を共有する](https://github.com/mirabase/mirabase/issues/new?template=use_case.yml)、[わかりにくいドキュメントを知らせる](https://github.com/mirabase/mirabase/issues/new?template=documentation.yml)、[テンプレートなしで Issue を作成する](https://github.com/mirabase/mirabase/issues/new?template=BLANK_ISSUE)。
 
-プルリクエストを歓迎します。まず [CONTRIBUTING.md](../../CONTRIBUTING.md) をお読みください。
+プルリクエストを歓迎します。[Start here](https://github.com/mirabase/mirabase/issues/151) からタスクを選ぶか、ご自身の修正をお送りください。手順は [CONTRIBUTING.md](../../CONTRIBUTING.md) にあります。
 
 <details><summary>コントリビューションのレビュー方法と始め方</summary>
 

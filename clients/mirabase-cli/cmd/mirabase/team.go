@@ -45,8 +45,11 @@ func cmdTeam(ctx context.Context, args []string) error {
 		return nil
 	}
 	wrong := usageError{errors.New(teamUsage)}
-	if len(args) == 0 || args[0] != "add" {
+	if len(args) == 0 {
 		return wrong
+	}
+	if err := checkSubcommand("team", args[0], teamUsage); err != nil {
+		return err
 	}
 	fs, keyFile := manageFlags("team add", teamUsage)
 	space := fs.String("space", "", "the Spaces to share, separated by commas; the first is the default")

@@ -949,7 +949,7 @@ Mirabase는 다음 방법으로 확장할 수 있습니다. HTTP API(`/v2`, `GET
 
 누구나 미리 묻지 않고 이슈를 열 수 있습니다: [버그 제보](https://github.com/mirabase/mirabase/issues/new?template=bug_report.yml), [기능 요청](https://github.com/mirabase/mirabase/issues/new?template=feature_request.yml), [도구 연결 요청](https://github.com/mirabase/mirabase/issues/new?template=integration_request.yml), [활용 사례 공유](https://github.com/mirabase/mirabase/issues/new?template=use_case.yml), [불분명한 문서 알리기](https://github.com/mirabase/mirabase/issues/new?template=documentation.yml), [빈 이슈 작성](https://github.com/mirabase/mirabase/issues/new?template=BLANK_ISSUE).
 
-Pull Request를 환영합니다. [CONTRIBUTING.md](../../CONTRIBUTING.md)부터 읽어 주세요.
+풀 리퀘스트를 환영합니다. [Start here](https://github.com/mirabase/mirabase/issues/151)에서 작업을 고르거나 직접 수정한 내용을 보내 주세요. 절차는 [CONTRIBUTING.md](../../CONTRIBUTING.md)에 나와 있습니다.
 
 <details><summary>기여를 검토하는 방식과 시작하는 방법</summary>
 

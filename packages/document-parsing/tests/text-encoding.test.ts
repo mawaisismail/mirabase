@@ -54,6 +54,44 @@ describe("legacy encodings without a BOM are not silently stored as garbage", ()
     expect(decoded.encoding).toBe("windows-1252")
   })
 
+  // Each of these bytes followed by an ASCII letter is also a common Shift_JIS or Big5 character.
+  test.each([
+    ["an English apostrophe", "We don’t ship on Fridays. It’s the team’s rule.", { "’": 0x92 }],
+    ["a French apostrophe", "C’est la vie, d’accord", { "’": 0x92 }],
+    ["an apostrophe before an accented letter", "un fait d’âge", { "’": 0x92, "â": 0xe2 }],
+    ["a French ligature", "a nice cœur", { "œ": 0x9c }],
+    ["a bullet", "•first item\n•second item", { "•": 0x95 }],
+    ["Spanish opening marks", "¡Hola! ¿Como estas?", { "¡": 0xa1, "¿": 0xbf }],
+    ["a German capital umlaut", "Die Änderung gilt ab heute", { "Ä": 0xc4 }],
+  ] as const)("windows-1252 text with %s is not decoded as Shift_JIS or Big5", (_, text, high) => {
+    const table: Readonly<Record<string, number>> = high
+    const decoded = decodeTextBytes(file([...text].map((char) => table[char] ?? char.charCodeAt(0))))
+
+    expect(decoded.text).toBe(text)
+    expect(decoded.encoding).toBe("windows-1252")
+  })
+
+  test("short CJK text next to ASCII is not taken by windows-1252", () => {
+    // Shift_JIS bytes of `テスト`, `Tシャツ`, `100円 OK` and `カ is a kana`; Big5 bytes of `A型 blood`.
+    expect(decodeTextFile(file([0x83, 0x65, 0x83, 0x58, 0x83, 0x67]))).toBe("テスト")
+    expect(decodeTextFile(file([0x54, 0x83, 0x56, 0x83, 0x83, 0x83, 0x63]))).toBe("Tシャツ")
+    expect(decodeTextFile(file([0x31, 0x30, 0x30, 0x89, 0x7e, 0x20, 0x4f, 0x4b]))).toBe("100円 OK")
+    expect(decodeTextFile(file([0x83, 0x4a, ...Buffer.from(" is a kana")]))).toBe("カ is a kana")
+    expect(decodeTextFile(file([0x41, 0xab, 0xac, ...Buffer.from(" blood")]))).toBe("A型 blood")
+  })
+
+  test("a Shift_JIS kanji that starts with the byte of an apostrophe is not taken by windows-1252", () => {
+    // `中` is 92 86, and 0x92 alone is `’` in windows-1252.
+    for (const [bytes, text] of [
+      [[0x92, 0x86, ...Buffer.from("test")], "中test"],
+      [[0x78, 0x92, 0x86, 0x79], "x中y"],
+    ] as const) {
+      const decoded = decodeTextBytes(file([...bytes]))
+      expect(decoded.text).toBe(text)
+      expect(decoded.encoding).toBe("shift_jis")
+    }
+  })
+
   test("GBK with full-width punctuation still decodes as gbk", () => {
     // GBK bytes of `会议纪要：明天下午三点开会，请准时参加。`.
     const meeting = [

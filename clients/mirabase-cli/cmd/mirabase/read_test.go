@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -271,5 +272,152 @@ func TestLsEscapesControlCharacters(t *testing.T) {
 	}
 	if got := ls(t, c, lsOpts{path: "/", json: true}); strings.Contains(got, "\x1b") || !strings.Contains(got, `"path":"/a\u001b[2J.md"`) {
 		t.Fatalf("json: %q", got)
+	}
+}
+
+// pull --dry-run lists every file it would download, prints the summary saying nothing was written, supports --json
+// and --force, explains the --text caveat, and writes nothing to disk.
+func TestPullCommandDryRun(t *testing.T) {
+	c := fakeSpace(t)
+	dir := filepath.Join(t.TempDir(), "out")
+	var out bytes.Buffer
+	pullTo := func(target string, args ...string) (int, string, error) {
+		t.Helper()
+		out.Reset()
+		code, err := runPull(context.Background(), &out, append([]string{target, "--space", "s", "--path", "/notes"}, args...))
+		return code, out.String(), err
+	}
+
+	// New directory: lists every file, prints summary saying nothing was written, and does not create dir.
+	code, got, err := pullTo(dir, "--dry-run")
+	wantNew := "would download /notes/plan.md\nwould download /notes/笔记/会议 纪要.md\n" +
+		"/notes of Space s -> " + dir + ": 2 to download, 0 unchanged, 0 kept (modified locally), 0 failed (dry run; nothing was written)\n"
+	if code != 0 || err != nil || got != wantNew {
+		t.Fatalf("new dir: code=%d err=%v\ngot:\n%s\nwant:\n%s", code, err, got, wantNew)
+	}
+	if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("dry run created %s: %v", dir, err)
+	}
+
+	// --dry-run --json on new directory.
+	type drySummary struct {
+		DryRun                        bool `json:"dry_run"`
+		Downloaded, Unchanged, Failed int
+		Kept                          []struct{ Path, Status string }
+		Files                         []string `json:"files"`
+		Note                          string   `json:"note"`
+	}
+	code, got, err = pullTo(dir, "--dry-run", "--json")
+	var summary drySummary
+	if err != nil || code != 0 || json.Unmarshal([]byte(got), &summary) != nil {
+		t.Fatalf("new dir json: code=%d err=%v out=%q", code, err, got)
+	}
+	if !summary.DryRun || summary.Downloaded != 2 || summary.Unchanged != 0 || summary.Failed != 0 || len(summary.Kept) != 0 ||
+		!slices.Equal(summary.Files, []string{"/notes/plan.md", "/notes/笔记/会议 纪要.md"}) || summary.Note != "" {
+		t.Fatalf("new dir json: %+v (%s)", summary, got)
+	}
+	if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("dry run --json created %s: %v", dir, err)
+	}
+
+	// Real pull, then verify real --json omits dry_run/files and dry-run --json includes empty "files":[].
+	if code, _, err = pullTo(dir); code != 0 || err != nil {
+		t.Fatalf("real pull: code=%d err=%v", code, err)
+	}
+	if code, got, err = pullTo(dir, "--json"); code != 0 || err != nil || strings.Contains(got, `"dry_run"`) || strings.Contains(got, `"files"`) {
+		t.Fatalf("real json: code=%d err=%v out=%s", code, err, got)
+	}
+	code, got, err = pullTo(dir, "--dry-run", "--json")
+	if code != 0 || err != nil || !strings.Contains(got, `"dry_run":true`) || !strings.Contains(got, `"files":[]`) {
+		t.Fatalf("up-to-date dry json: code=%d err=%v out=%s", code, err, got)
+	}
+
+	// Second run after one file changed on the server.
+	updated := "the updated plan"
+	if _, err := c.PutFile(context.Background(), "s", "", "/notes/plan.md", strings.NewReader(updated), int64(len(updated)),
+		api.PutOptions{MediaType: "text/markdown", Idem: "update-plan"}); err != nil {
+		t.Fatal(err)
+	}
+	code, got, err = pullTo(dir, "--dry-run")
+	wantChanged := "would download /notes/plan.md\n" +
+		"/notes of Space s -> " + dir + ": 1 to download, 1 unchanged, 0 kept (modified locally), 0 failed (dry run; nothing was written)\n"
+	if code != 0 || err != nil || got != wantChanged {
+		t.Fatalf("server changed: code=%d err=%v\ngot:\n%s\nwant:\n%s", code, err, got, wantChanged)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "plan.md")); string(b) != "the plan" {
+		t.Fatalf("dry run changed plan.md: %q", b)
+	}
+
+	// Locally modified file: kept without --force, listed with --force, and untouched on disk.
+	edited := filepath.Join(dir, "plan.md")
+	os.WriteFile(edited, []byte("my own plan"), 0o644)
+	code, got, err = pullTo(dir, "--dry-run")
+	if code != 0 || err != nil || strings.Contains(got, "would download") ||
+		!strings.Contains(got, "0 to download, 1 unchanged, 1 kept (modified locally), 0 failed (dry run; nothing was written)") {
+		t.Fatalf("modified without force: code=%d err=%v\n%s", code, err, got)
+	}
+	summary = drySummary{}
+	code, got, err = pullTo(dir, "--dry-run", "--json")
+	if code != 0 || err != nil || json.Unmarshal([]byte(got), &summary) != nil ||
+		!summary.DryRun || summary.Downloaded != 0 || summary.Unchanged != 1 || len(summary.Files) != 0 ||
+		len(summary.Kept) != 1 || summary.Kept[0].Path != "/notes/plan.md" || summary.Kept[0].Status != keptStatus {
+		t.Fatalf("modified without force json: code=%d err=%v out=%s", code, err, got)
+	}
+	code, got, err = pullTo(dir, "--dry-run", "--force")
+	if code != 0 || err != nil || !strings.Contains(got, "would download /notes/plan.md\n") ||
+		!strings.Contains(got, "1 to download, 1 unchanged, 0 kept (modified locally), 0 failed (dry run; nothing was written)") {
+		t.Fatalf("modified with force: code=%d err=%v\n%s", code, err, got)
+	}
+	summary = drySummary{}
+	code, got, err = pullTo(dir, "--dry-run", "--force", "--json")
+	if code != 0 || err != nil || json.Unmarshal([]byte(got), &summary) != nil ||
+		!summary.DryRun || summary.Downloaded != 1 || summary.Unchanged != 1 || len(summary.Kept) != 0 ||
+		!slices.Equal(summary.Files, []string{"/notes/plan.md"}) {
+		t.Fatalf("modified with force json: code=%d err=%v out=%s", code, err, got)
+	}
+	if b, _ := os.ReadFile(edited); string(b) != "my own plan" {
+		t.Fatalf("dry run --force overwrote local edit: %q", b)
+	}
+
+	// With --text, explain that files without a text version are only found during the real run.
+	textDir := filepath.Join(t.TempDir(), "text-out")
+	code, got, err = pullTo(textDir, "--dry-run", "--text")
+	if code != 0 || err != nil || !strings.Contains(got, dryRunTextNote) || !strings.Contains(got, "(dry run; nothing was written)") {
+		t.Fatalf("dry run --text: code=%d err=%v\n%s", code, err, got)
+	}
+	summary = drySummary{}
+	code, got, err = pullTo(textDir, "--dry-run", "--text", "--json")
+	if code != 0 || err != nil || json.Unmarshal([]byte(got), &summary) != nil ||
+		!summary.DryRun || summary.Note != dryRunTextNote || len(summary.Files) != 2 {
+		t.Fatalf("dry run --text --json: code=%d err=%v out=%s", code, err, got)
+	}
+	if _, err := os.Stat(textDir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("dry run --text created %s: %v", textDir, err)
+	}
+
+	// Local obstruction on dry run reports failures and exits 1 with the dry-run failure message.
+	obstructedDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(obstructedDir, "笔记"), []byte("not a dir"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, got, err = pullTo(obstructedDir, "--dry-run")
+	if code != 1 || err == nil || !strings.Contains(err.Error(), "could not be downloaded") ||
+		!strings.Contains(got, "would download /notes/plan.md\n") ||
+		strings.Contains(got, "would download /notes/笔记/会议 纪要.md") {
+		t.Fatalf("obstructed dry run: code=%d err=%v\n%s", code, err, got)
+	}
+}
+
+func TestPullHelpDescribesDryRun(t *testing.T) {
+	var o pullFlags
+	fs := newPullFlagSet(&o)
+	var out bytes.Buffer
+	fs.SetOutput(&out)
+	fs.Usage()
+	help := out.String()
+	for _, want := range []string{"[--dry-run]", "-dry-run", "write nothing"} {
+		if !strings.Contains(help, want) {
+			t.Errorf("pull --help lacks %q:\n%s", want, help)
+		}
 	}
 }

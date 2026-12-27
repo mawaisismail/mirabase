@@ -45,6 +45,11 @@ updates:
   # dependencies are updated here, together with pnpm-lock.yaml), the integrations' own pnpm workspace, and the TypeSpec
   # toolchain of the API document (its own npm lockfile).
   #
+  # /schema is not a member of the root workspace, and `packageManager` in schema/package.json says that it uses npm.
+  # Without it, Dependabot also reads the root's pnpm-lock.yaml and pnpm-workspace.yaml for /schema, tries to update the
+  # root's packages from there, and the whole job fails with "Updating workspaces from inside a workspace subdirectory is
+  # not supported".
+  #
   # apps/developer-console also keeps a package-lock.json (for `npm ci` in scripts/dev/stack.sh when the workspace is not
   # installed). It is not listed as a directory of its own: Dependabot would then propose every console update twice,
   # once per lockfile.
@@ -117,6 +122,7 @@ updates:
   - package-ecosystem: uv
     directories:
       - /integrations/dify
+      - /integrations/python/agent-framework
       - /integrations/python/crewai
       - /integrations/python/google-adk
       - /integrations/python/hermes

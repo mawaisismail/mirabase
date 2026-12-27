@@ -21,6 +21,7 @@ npx @mirabase/mcp install
 | Claude Code | `claude mcp add --transport http --scope user mirabase https://api.mirabase.io/mcp`, then `/mcp` and Authenticate | The same command with `--header "Authorization: Bearer $AGENT_KEY"`, after exporting the agent key as `AGENT_KEY` (see [Give the agent its own key](#give-the-agent-its-own-key)) | `--scope user`, or it exists only in the current project |
 | Cursor (now Grok Build), VS Code | One-click: [Cursor](https://cursor.com/en/install-mcp?name=mirabase&config=eyJ1cmwiOiJodHRwczovL2FwaS5taXJhYmFzZS5pby9tY3AifQ==), [VS Code](https://insiders.vscode.dev/redirect/mcp/install?name=mirabase&config=%7B%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Fapi.mirabase.io%2Fmcp%22%7D) | An entry that names the key's variable: [Cursor](#cursor), [VS Code](#vs-code) | Keep your other servers when you edit the file by hand |
 | Codex | `codex mcp add mirabase --url https://api.mirabase.io/mcp`; Codex opens the sign-in page. With an agent key, add `--bearer-token-env-var AGENT_KEY` | `codex mcp add` with the agent key (not the root key) exported as `AGENT_KEY` | With a key, start Codex from a shell where `AGENT_KEY` is exported |
+| OpenCode | Add `https://api.mirabase.io/mcp` (or `/mcp/full` for `mira.*`) under `mcp.servers` in `opencode.jsonc`, then `opencode mcp auth mirabase` | An entry with `"oauth": false` and `Authorization: Bearer {env:AGENT_KEY}` ([OpenCode](#opencode)) | Start OpenCode from a shell where `AGENT_KEY` is exported |
 | Anything else | The address `https://api.mirabase.io/mcp` | The address and the header | A client that speaks MCP over HTTP |
 
 The menus of each tool change; the sections below have the details and the current wording. A shorter page for each client on your computer has the steps, a check and the common mistakes: [Claude Code](integrations/claude-code.md), [Codex](integrations/codex.md), [Cursor](integrations/cursor.md), [VS Code](integrations/vscode.md), [Devin Desktop, formerly Windsurf](integrations/windsurf.md), [Claude Desktop](integrations/claude-desktop.md), [Gemini CLI](integrations/gemini-cli.md) and [DeepSeek Harness](integrations/deepseek-harness.md).
@@ -259,7 +260,7 @@ With an API key, each client needs two things: the server's address and the agen
 
 - **Keys, or sign-in on Mirabase Cloud.** A self-hosted engine accepts API keys only: a client that can send an `Authorization` header connects, and a connector that offers only OAuth sign-in (it takes a URL and no request header), such as ChatGPT's, cannot. Mirabase Cloud also supports OAuth sign-in: such a connector signs in, and you approve it in the Mirabase console ([Sign in on Mirabase Cloud](#sign-in-on-mirabase-cloud), [Hosted chat apps](#hosted-chat-apps)).
 - **Tool names.** The commands here use `/mcp` with an API key, whose tools are named `mira.*`: the names this page, the plugin's skills and its Codex section use. A client that [signs in](#sign-in-on-mirabase-cloud) at `/mcp` gets the lean set instead; it needs `/mcp/full` for the `mira.*` tools. `/mcp/lean` is a separate set of six tools with other names (`mira_search`, `mira_save`, …; see [Toolsets](#toolsets)); use it only with instructions written for those names.
-- **More clients.** [integrations/mcp](../integrations/mcp/README.md) has a config file for each of Claude Code, Codex, Cursor, Devin Desktop (formerly Windsurf), VS Code, Claude Desktop and DeepSeek Harness (since 0.11.5), and an [installer](#all-clients-on-this-machine) that writes them; and copy-paste configs for Gemini CLI, goose and Cline. Orca and Multica take the address and a header in their own settings ([Orca](#orca), [Multica](#multica)).
+- **More clients.** [integrations/mcp](../integrations/mcp/README.md) has a config file for each of Claude Code, Codex, Cursor, Devin Desktop (formerly Windsurf), VS Code, Claude Desktop and DeepSeek Harness (since 0.11.5), and an [installer](#all-clients-on-this-machine) that writes them; and copy-paste configs for Gemini CLI, goose, Cline and Zed. OpenCode reads `mcp.servers` in `opencode.jsonc` ([OpenCode](#opencode)). Orca and Multica take the address and a header in their own settings ([Orca](#orca), [Multica](#multica)).
 
 ### Claude Code
 
@@ -384,6 +385,52 @@ Put this in `~/.cursor/mcp.json` (every project) or `.cursor/mcp.json` (one repo
 ```
 
 To check the connection, open Customize in the sidebar and select MCPs. A server from a repository's `.cursor/mcp.json` is off until you select Enable.
+
+### OpenCode
+
+What you need: OpenCode (checked on `v2.5.1`), started from a shell where `AGENT_KEY` is exported when using an API key.
+
+OpenCode reads MCP servers under `mcp.servers` in `opencode.jsonc` (or `opencode.json`) in a repository for that project, or in `~/.config/opencode/opencode.jsonc` for every project (pass `--global` to `opencode mcp add`). Servers placed directly under `mcp` are deprecated in OpenCode's schema (`https://opencode.ai/config.json`, checked 2026-12-25).
+
+**Self-hosted engine (API key).** Add this entry under `mcp.servers`. OpenCode enables OAuth by default for remote servers, so `"oauth": false` turns it off when sending a key. OpenCode expands `{env:NAME}` in header values; a shell `$NAME` is not expanded.
+
+```jsonc
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "mirabase": {
+        "type": "remote",
+        "url": "http://127.0.0.1:4010/mcp",
+        "oauth": false,
+        "headers": {
+          "Authorization": "Bearer {env:AGENT_KEY}"
+        }
+      }
+    }
+  }
+}
+```
+
+No key is written to the file. `/mcp` with a key gives every tool (`mira.*`); `/mcp/lean` is the six-tool set (`mira_search`, `mira_read`, `mira_save`, `mira_forget`, `mira_list_spaces`, `mira_history`).
+
+**Mirabase Cloud (OAuth sign-in).** Leave out `oauth` and `headers`, then run `opencode mcp auth mirabase` and approve the connection in the Mirabase console. As of 2026-12-26, Mirabase Cloud sign-in from OpenCode has not been tested end to end. As described in [Tool names](#connect-a-client), a client that signs in at `/mcp` gets the lean tool set, so use `https://api.mirabase.io/mcp/full` when you want the `mira.*` tools:
+
+```jsonc
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "mirabase": {
+        "type": "remote",
+        "url": "https://api.mirabase.io/mcp/full"
+      }
+    }
+  }
+}
+```
+
+To check the connection, run `opencode mcp list`: it prints `✓ mirabase  connected` once OpenCode connects. On `v2.5.1`, checking immediately after starting the server (or with `--standalone`) can print `No MCP servers configured` before MCP initialization finishes; run `opencode mcp list` again after a couple of seconds or run `opencode reload`. Format checked against [OpenCode's MCP documentation](https://opencode.ai/docs/mcp-servers/) and `opencode.ai/config.json` on 2026-12-25 (`opencode v2.5.1`).
 
 ### VS Code
 
@@ -538,6 +585,28 @@ Cloud use `https://api.mirabase.io/mcp` (or `/mcp/lean`) instead; a self-hosted 
 agent's key. The [Cline guide](../integrations/mcp/hosts/cline/README.md) covers the settings file, the short tool list and the
 key.
 
+### Zed
+
+What you need: Zed (checked on 1.33.0), with the agent's key. Zed reads MCP servers from `context_servers` in its settings file
+(`zed: open settings file`); merge this entry into your own settings file, keeping your other settings and servers, and put the
+agent's key after `Bearer`:
+
+```json
+{
+  "context_servers": {
+    "mirabase": {
+      "url": "http://127.0.0.1:4010/mcp",
+      "headers": { "Authorization": "Bearer <the agent's key>" }
+    }
+  }
+}
+```
+
+Zed does not expand environment variables in a remote server's headers, so the key sits in the settings file: keep it
+in your own settings, never in a project's `.zed/settings.json`, which is in the repository. Settings, AI, MCP Servers
+shows a green dot next to `mirabase` when the server is connected. The
+[Zed guide](../integrations/mcp/hosts/zed/README.md) covers Mirabase Cloud and the short tool list.
+
 ### Claude Desktop
 
 What you need: Claude Desktop, and Node.js 18 or newer with `npx` on the `PATH` the app sees. Claude Desktop's config file starts local programs only, so the entry runs [`mcp-remote`](https://www.npmjs.com/package/mcp-remote), which `npx` downloads from npm on first start and which forwards the header to the server.
@@ -688,6 +757,25 @@ Configure Mirabase once per Orca host over HTTP MCP, then choose which agents an
 5. Choose Add. Orca turns the new server on for every agent and workspace on that host; on the server's page, turn it off for those that should not use it. Agents load it in their next session; `orca mcp list --json` on the host lists it.
 
 Every agent that uses this server entry writes as the one principal behind the `orca` key, and from engine 0.11.5 new versions record `orca` as their writer. For a key per role and handoffs across git worktrees, set up a Mirabase team with `/mirabase:team-init` ([mirabase/skills](https://github.com/mirabase/skills#several-agents-on-one-project)). To replace the key, edit the header on the server's page.
+
+### Paradev
+
+In Paradev, Codex sessions in different Git worktrees pick up the same MCP entry when they use the same Codex profile. Point them at one Mirabase Space to share notes across branches.
+
+1. **Connect once.** With the [starter](self-hosting.md#starter) running, issue an [agent key](#give-the-agent-its-own-key) from the Mirabase checkout and add the server to [Codex](#codex). Skip the second command if this profile already has the same entry.
+
+   ```bash
+   ./scripts/self-host.sh agent --starter --name paradev --space ext:paradev-demo
+   (. ~/.config/mirabase/agent-paradev.env && codex mcp add mirabase --url "$MIRABASE_API_URL/mcp" --bearer-token-env-var AGENT_KEY)
+   ```
+
+2. **Save a note.** In a Paradev workspace terminal, run `(. ~/.config/mirabase/agent-paradev.env && codex)`. Ask Codex to check the key name with `mira.whoami`, then use `mira.files.write` to save “Lantern handoff. The lab opens in Room Willow on Friday.” at `/notes/lantern.md` in `ext:paradev-demo`.
+
+3. **Check a new workspace.** Create a second worktree in Paradev. Run the same Codex command there and ask it to use `mira.search` for “Lantern handoff” in that Space. Check that it returns the path and room.
+
+One key gives both sessions the same permissions and writer name. For separate attribution or revocation, issue a key per agent with a different `--name` and the same `--space`. Load the matching `agent-<name>.env` in each terminal. Add `--read-only` for a reviewer.
+
+Codex stores the variable name in its user settings. Keep the key outside Git and out of `.paradev/config.json`. Paradev normally starts [setup scripts](https://github.com/ParadevAI/Paradev/blob/main/apps/docs/content/docs/setup-teardown-scripts.mdx) and the agent in parallel. An export in the setup terminal won't reach a separate agent terminal.
 
 ### Multica
 

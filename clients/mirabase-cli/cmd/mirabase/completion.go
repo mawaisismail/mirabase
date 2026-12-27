@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/mirabase/mirabase/clients/mirabase-cli/internal/connect"
@@ -37,6 +38,17 @@ var commands = []command{
 	{name: "completion", about: "print a shell completion script", sub: []string{"bash", "zsh", "fish"}},
 	{name: "version", about: "print the version"},
 	{name: "help", about: "print the usage"},
+}
+
+// checkSubcommand reports a subcommand that the commands table does not list for the command name, followed by the
+// command's usage. It needs no Space, key or server, so a typo is named before anything else is asked for.
+func checkSubcommand(name, sub, usage string) error {
+	for _, c := range commands {
+		if c.name == name && slices.Contains(c.sub, sub) {
+			return nil
+		}
+	}
+	return usageError{fmt.Errorf("unknown %s subcommand %q\n\n%s", name, sub, usage)}
 }
 
 const completionUsage = "usage: mirabase completion bash|zsh|fish"

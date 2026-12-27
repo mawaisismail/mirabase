@@ -18,7 +18,7 @@ Start with the [Quickstart](quickstart.md). The pages marked "also on mirabase.i
 | [REST API](api.md) | Authentication, errors, conditional writes, retries, pagination. Where the OpenAPI document is. |
 | [Members, Space access and reviews](access-and-reviews.md) | Who may use an engine, each member's role and folders in a Space, and approving the changes agents propose: the console pages and the API calls behind them |
 | [One context from several Spaces](context-pool.md) | A shared context pool, as a worked example: one request returns three facts from two Spaces, each with its current source, in 500 tokens |
-| [Glossary](glossary.md) | The terms used across the API and these pages |
+| [Glossary](glossary.md) ([中文](zh-CN/glossary.md)) | The terms used across the API and these pages |
 | [Comparison](comparison.md) ([中文](zh-CN/comparison.md)) | Open-source memory and context systems for AI agents: licenses, what each stores, and where Mirabase fits |
 | [FAQ](faq.md) ([中文](zh-CN/faq.md)) | Short answers: what Mirabase is, self-hosting, models, MCP, SDKs, moving from another memory system |
 
@@ -55,7 +55,7 @@ Start with the [Quickstart](quickstart.md). The pages marked "also on mirabase.i
 | [Benchmarks](benchmarks.md) | Earlier LoCoMo and token measurements, with their settings, caveats and the rules they miss |
 | [Roadmap](roadmap.md) | What comes in the first weeks after the release, what comes after, what we do not plan |
 | [Contributing](../CONTRIBUTING.md) | Where help is wanted, the local setup, tests, and how a pull request lands |
-| [Good first issues](community/good-first-issues.md) | Small, well-described issues for a first contribution, and how to claim one |
+| [Start here (#151)](https://github.com/mirabase/mirabase/issues/151) | The tasks open now, from a few hours of work to bigger projects, and how to claim one |
 | [Issues and pull requests](community/triage.md) | What happens after you open one, how long it takes, what each label means |
 | [Writing documentation](contributing-docs.md) | The Markdown format of the pages that are also published on mirabase.io, and the check to run |
 | [Releasing](releasing.md) | How a version is tagged, signed and published to the registries |

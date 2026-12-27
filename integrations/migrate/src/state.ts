@@ -151,7 +151,7 @@ function decode(file: string, bytes: Buffer): string {
   }
 }
 
-type Parsed = { version: 1; done: string[] } | { version: 2; header: StateHeader; records: Map<string, StateRecord> };
+type Parsed = { version: 1; done: string[] } | { version: 2; header: StateHeader; records: Map<string, StateRecord>; counts: Map<string, number> };
 
 function isHeader(value: unknown): value is StateHeader {
   return (
@@ -176,6 +176,7 @@ function parse(file: string): Parsed | undefined {
   }
   if (isHeader(first)) {
     const records = new Map<string, StateRecord>();
+    const counts = new Map<string, number>();
     const lines = body.split("\n");
     for (let index = 1; index < lines.length; index += 1) {
       const line = lines[index] as string;
@@ -191,8 +192,9 @@ function parse(file: string): Parsed | undefined {
       if (!isObject(record) || typeof record.k !== "string") throw new Error(`${file}: line ${String(index + 1)} is not an import state record.`);
       records.delete(record.k);
       records.set(record.k, record as unknown as StateRecord);
+      counts.set(record.k, (counts.get(record.k) ?? 0) + 1);
     }
-    return { version: 2, header: first, records };
+    return { version: 2, header: first, records, counts };
   }
   let whole: unknown;
   try {
@@ -216,6 +218,7 @@ export class StateLog {
     readonly file: string,
     readonly header: StateHeader,
     records: Map<string, StateRecord>,
+    private readonly counts: Map<string, number>,
     private readonly writable: boolean,
   ) {
     for (const [key, record] of records) {
@@ -240,7 +243,7 @@ export class StateLog {
       } finally {
         closeSync(fd);
       }
-      return new StateLog(file, fresh, new Map(), true);
+      return new StateLog(file, fresh, new Map(), new Map(), true);
     }
     if (parsed.version === 1) {
       const records = new Map(parsed.done.map((key) => [key, { k: key } as StateRecord]));
@@ -258,7 +261,7 @@ export class StateLog {
         rmSync(temporary, { force: true });
         throw error;
       }
-      return new StateLog(file, fresh, records, true);
+      return new StateLog(file, fresh, records, new Map([...records.keys()].map((key) => [key, 1])), true);
     }
     const recorded = parsed.header.destination;
     if (normaliseApi(recorded.api) !== normaliseApi(header.destination.api) || recorded.placement !== header.destination.placement) {
@@ -266,7 +269,7 @@ export class StateLog {
     }
     // Check that we can append before anything is sent.
     appendFileSync(file, "", { mode: 0o600 });
-    return new StateLog(file, parsed.header, parsed.records, true);
+    return new StateLog(file, parsed.header, parsed.records, parsed.counts, true);
   }
 
   /** Reads a version 2 log without changing it (for undo and reports). */
@@ -274,7 +277,7 @@ export class StateLog {
     const parsed = parse(file);
     if (parsed === undefined) throw new Error(`${file}: no such file.`);
     if (parsed.version === 1) throw new Error(`${file} was written by version 0.11.7, which kept no ids. Run the import once with this version first.`);
-    return new StateLog(file, parsed.header, parsed.records, false);
+    return new StateLog(file, parsed.header, parsed.records, parsed.counts, false);
   }
 
   /** The most recent live record of an item, across its key and earlier aliases. */
@@ -293,6 +296,13 @@ export class StateLog {
     return latest;
   }
 
+  /** All recorded lines for an item, including earlier writes and undo, across its key and aliases. */
+  recordCount(item: Pick<PlanItem, "key" | "aliases">): number {
+    let count = 0;
+    for (const key of new Set([item.key, ...(item.aliases ?? [])])) count += this.counts.get(key) ?? 0;
+    return count;
+  }
+
   has(item: Pick<PlanItem, "key" | "aliases" | "digest">): ItemState {
     const record = this.recordOf(item);
     if (record === undefined) return "new";
@@ -303,6 +313,7 @@ export class StateLog {
   record(record: StateRecord): void {
     if (!this.writable) throw new Error("The state file is open for reading only.");
     appendFileSync(this.file, `${JSON.stringify(record)}\n`, { mode: 0o600 });
+    this.counts.set(record.k, (this.counts.get(record.k) ?? 0) + 1);
     if (record.undone === true) {
       this.live.delete(record.k);
       this.order.delete(record.k);
@@ -316,6 +327,7 @@ export class StateLog {
   /** Appends without the read-only check: undo writes its lines to a log it opened with {@link read}. */
   appendUndone(key: string): void {
     appendFileSync(this.file, `${JSON.stringify({ k: key, undone: true })}\n`, { mode: 0o600 });
+    this.counts.set(key, (this.counts.get(key) ?? 0) + 1);
     this.live.delete(key);
     this.order.delete(key);
   }

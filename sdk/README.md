@@ -125,6 +125,37 @@ fragment; never a link-local address such as a cloud metadata service. A redirec
 the key.
 
 
+## Read a file only when it changed
+
+`mb.files.readIfChanged(path, etag)` downloads a file only when it is no longer the version you hold:
+
+```ts
+import { Mirabase } from "@mirabase/sdk";
+
+const mb = new Mirabase(); // reads MIRABASE_API_KEY and MIRABASE_API_URL
+const path = "/notes/plan.md";
+await mb.files.write(path, "We ship on Friday.\n");
+
+let { etag } = await mb.files.read(path); // keep the etag of what you read
+
+async function askAgain() {
+  const file = await mb.files.readIfChanged(path, etag);
+  if (file === undefined) {
+    console.log("unchanged"); // nothing was downloaded
+    return;
+  }
+  etag = file.etag; // the etag for next time
+  console.log("changed:", file.text().trim(), etag);
+}
+
+await askAgain(); // unchanged
+await mb.files.write(path, "We ship on Monday.\n");
+await askAgain(); // changed: We ship on Monday. "ver_..."
+```
+
+The `etag` can come from an earlier read (`file.etag`), from a write (`written.entry.file?.etag`) or from a `tree`
+listing (`node.etag`, on files). Pass it back exactly as you received it, including the quotes.
+
 ## Read a retrieval trace
 
 You can read your own traces with a key that has `knowledge:read` and no Space or metadata restrictions.

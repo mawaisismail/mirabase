@@ -341,12 +341,8 @@ records = [
 md = [
     "# Good first issues",
     "",
-    "The first batch of issues for new contributors. Each one is small, has a clear end, and can be checked with a "
-    "test or by running a command. They are opened on GitHub with the `good first issue` label, and this page is the "
-    "list they come from; if the one you want is not on GitHub yet, say which in "
-    "[Q&A](https://github.com/mirabase/mirabase/discussions/categories/q-a).",
-    "",
-    "To work on one, claim it in the issue and follow [CONTRIBUTING.md](../../CONTRIBUTING.md#your-first-contribution).",
+    "This is the first batch of issues for new contributors. They are all on GitHub, and most are done. For tasks "
+    "that are open now, see [Start here (#151)](https://github.com/mirabase/mirabase/issues/151).",
     "",
     "| # | Issue | Area | Size |",
     "|---|---|---|---|",

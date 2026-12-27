@@ -41,8 +41,9 @@ These are done:
 
 **Using it**
 
-- **Scenario guides**: memory for a chat application, several agents working on the same files, and bringing in
-  existing documents.
+- **Scenario guides**, done: [memory for a chat application](https://mirabase.io/use-cases/per-user-memory),
+  [several agents sharing knowledge](https://mirabase.io/use-cases/multi-agent-shared-knowledge), and
+  [a support knowledge base from existing documents](https://mirabase.io/use-cases/support-knowledge-base).
 - **A clearer configuration reference**, done: every environment variable is marked as required, common or advanced
   ([Environment variables](environment-variables.md)).
 

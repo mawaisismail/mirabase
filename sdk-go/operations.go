@@ -17,6 +17,7 @@ var (
 	opFilesHead     = &operation{id: "Files_head", method: "HEAD", path: "/v2/spaces/{space_id}/files"}
 	opFilesDelete   = &operation{id: "Files_delete", method: "DELETE", path: "/v2/spaces/{space_id}/files"}
 	opFilesVersions = &operation{id: "Files_versions", method: "GET", path: "/v2/spaces/{space_id}/files/versions"}
+	opFilesDiff     = &operation{id: "Files_diff", method: "GET", path: "/v2/spaces/{space_id}/files/diff"}
 	opTreeList      = &operation{id: "Tree_list", method: "GET", path: "/v2/spaces/{space_id}/tree"}
 	opChangesList   = &operation{id: "Changes_list", method: "GET", path: "/v2/spaces/{space_id}/changes"}
 
@@ -32,6 +33,7 @@ var (
 	opEntriesRestore      = &operation{id: "Entries_restore", method: "POST", path: "/v2/entries/{entry_id}/restore", idempotencyKey: true}
 	opEntriesRevert       = &operation{id: "Entries_revert", method: "POST", path: "/v2/entries/{entry_id}/revert", idempotencyKey: true}
 	opEntriesListVersions = &operation{id: "Entries_listVersions", method: "GET", path: "/v2/entries/{entry_id}/versions"}
+	opEntriesDiff         = &operation{id: "Entries_diff", method: "GET", path: "/v2/entries/{entry_id}/diff"}
 	opIngest              = &operation{id: "Ingest_ingest", method: "POST", path: "/v2/spaces/{space_id}/ingest", idempotencyKey: true}
 
 	opSearch          = &operation{id: "Retrieval_search", method: "POST", path: "/v2/retrieval/search", idempotencyKey: true}
@@ -69,9 +71,9 @@ var (
 // allOperations lists every operation above, for the specification check.
 var allOperations = []*operation{
 	opWhoami, opSpacesList, opSpacesRead, opSpacesCreate, opSpacesEnsure, opSpacesDelete, opSpacesUpdate,
-	opFilesWrite, opFilesRead, opFilesHead, opFilesDelete, opFilesVersions, opTreeList, opChangesList,
+	opFilesWrite, opFilesRead, opFilesHead, opFilesDelete, opFilesVersions, opFilesDiff, opTreeList, opChangesList,
 	opUploadsCreate, opUploadsParts, opUploadsComplete, opUploadsAbort,
-	opEntriesList, opEntriesRead, opEntriesDelete, opEntriesRestore, opEntriesRevert, opEntriesListVersions, opIngest,
+	opEntriesList, opEntriesRead, opEntriesDelete, opEntriesRestore, opEntriesRevert, opEntriesListVersions, opEntriesDiff, opIngest,
 	opSearch, opContext, opContextFeedback, opAnswer,
 	opMemoriesList, opMemoriesCreate, opMemoriesRead, opMemoriesForget, opMemoriesRestore,
 	opKeysList, opKeysRead, opKeysNarrow, opManagementKeysList, opManagementKeysCreate, opManagementKeysRevoke,

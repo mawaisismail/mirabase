@@ -55,22 +55,8 @@ func cmdBranch(ctx context.Context, args []string) error {
 		return nil
 	}
 	sub := args[0]
-	var validSubcommand bool
-
-	for _, cmd := range commands {
-		if cmd.name == "branch" {
-			for _, name := range cmd.sub {
-				if name == sub {
-					validSubcommand = true
-					break
-				}
-			}
-			break
-		}
-	}
-
-	if !validSubcommand {
-		return usageError{fmt.Errorf("unknown branch subcommand %q\n\n%s", sub, branchUsage)}
+	if err := checkSubcommand("branch", sub, branchUsage); err != nil {
+		return err
 	}
 	fs := flag.NewFlagSet("branch "+sub, flag.ExitOnError)
 	space := fs.String("space", envDefault("MIRABASE_SPACE"), "Space id, ext:<id> or default (env MIRABASE_SPACE)")
@@ -250,6 +236,9 @@ func cmdGit(ctx context.Context, args []string) error {
 		return nil
 	}
 	sub := args[0]
+	if err := checkSubcommand("git", sub, gitUsage); err != nil {
+		return err
+	}
 	fs := flag.NewFlagSet("git "+sub, flag.ExitOnError)
 	setUsage(fs, gitUsage)
 	space := fs.String("space", envDefault("MIRABASE_SPACE"), "Space")

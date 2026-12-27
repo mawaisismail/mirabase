@@ -185,6 +185,329 @@ class FileEdgeGuardsTests(unittest.TestCase):
         self.assertEqual(len(puts), 1)
         self.assertEqual(puts[0].headers.get("X-Upload-Token"), "fresh")
 
+    def test_upload_combines_received_receipts_and_missing_targets(self) -> None:
+        self.server.queue(
+            "POST",
+            "/v2/spaces/spc_default/uploads",
+            {"status": 201, "json": {"id": "upl_mixed", "path": "/big.bin", "part_size": 4}},
+        )
+        self.server.queue(
+            "POST",
+            "/v2/uploads/upl_mixed/parts",
+            {
+                "json": {
+                    "data": [
+                        {"part_number": 3, "url": f"{self.server.url}/store/p3"},
+                        {"part_number": 1, "url": f"{self.server.url}/store/p1"},
+                    ],
+                    "received": [{"part_number": 2, "etag": '"e2"'}],
+                    "required_headers": {"content-type": "application/octet-stream"},
+                }
+            },
+        )
+        self.server.route("PUT", "/store/p1", {"headers": {"ETag": '"e1"'}})
+        self.server.route("PUT", "/store/p2", {"headers": {"ETag": '"e2-bad"'}})
+        self.server.route("PUT", "/store/p3", {"headers": {"ETag": '"e3"'}})
+        self.server.route(
+            "POST",
+            "/v2/uploads/upl_mixed/complete",
+            {"json": {"entry": {"id": "ent_1"}, "version_id": "ver_1", "version_created": True}},
+        )
+
+        with patch("mirabase._files.MAX_PUT_BYTES", 2):
+            result = self.client.files.write("/big.bin", b"abcdefghij")
+        self.assertEqual(result["version_id"], "ver_1")
+        self.assertEqual(self.server.to("PUT", "/store/p1")[0].body, b"abcd")
+        self.assertEqual(self.server.to("PUT", "/store/p2"), [])
+        self.assertEqual(self.server.to("PUT", "/store/p3")[0].body, b"ij")
+        complete_body = json.loads(self.server.to("POST", "/v2/uploads/upl_mixed/complete")[0].body)
+        self.assertEqual(
+            complete_body["parts"],
+            [
+                {"part_number": 1, "etag": '"e1"'},
+                {"part_number": 2, "etag": '"e2"'},
+                {"part_number": 3, "etag": '"e3"'},
+            ],
+        )
+
+    def test_upload_completes_fully_received_without_puts_or_required_headers(self) -> None:
+        self.server.queue(
+            "POST",
+            "/v2/spaces/spc_default/uploads",
+            {"status": 201, "json": {"id": "upl_done", "path": "/big.bin", "part_size": 4}},
+        )
+        self.server.queue(
+            "POST",
+            "/v2/uploads/upl_done/parts",
+            {
+                "json": {
+                    "data": [],
+                    "received": [
+                        {"part_number": 3, "etag": '"e3"'},
+                        {"part_number": 1, "etag": '"e1"'},
+                        {"part_number": 2, "etag": '"e2"'},
+                    ],
+                }
+            },
+        )
+        self.server.route(
+            "POST",
+            "/v2/uploads/upl_done/complete",
+            {"json": {"entry": {"id": "ent_1"}, "version_id": "ver_1", "version_created": True}},
+        )
+
+        with patch("mirabase._files.MAX_PUT_BYTES", 2):
+            result = self.client.files.write("/big.bin", b"abcdefghij")
+        self.assertEqual(result["version_id"], "ver_1")
+        self.assertEqual([r for r in self.server.requests if r.method == "PUT"], [])
+        complete_body = json.loads(self.server.to("POST", "/v2/uploads/upl_done/complete")[0].body)
+        self.assertEqual(
+            complete_body["parts"],
+            [
+                {"part_number": 1, "etag": '"e1"'},
+                {"part_number": 2, "etag": '"e2"'},
+                {"part_number": 3, "etag": '"e3"'},
+            ],
+        )
+
+    def test_upload_fails_incomplete_before_putting_other_parts(self) -> None:
+        self.server.queue(
+            "POST",
+            "/v2/spaces/spc_default/uploads",
+            {"status": 201, "json": {"id": "upl_missing", "path": "/big.bin", "part_size": 4}},
+        )
+        self.server.queue(
+            "POST",
+            "/v2/uploads/upl_missing/parts",
+            {
+                "json": {
+                    "data": [{"part_number": 2, "url": f"{self.server.url}/store/p2"}],
+                    "received": [{"part_number": 1, "etag": '"e1"'}],
+                    "required_headers": {},
+                }
+            },
+        )
+        self.server.route("PUT", "/store/p2", {"headers": {"ETag": '"e2"'}})
+        self.server.route("POST", "/v2/uploads/upl_missing/abort", {"status": 204})
+
+        with patch("mirabase._files.MAX_PUT_BYTES", 2):
+            with self.assertRaises(MirabaseError) as ctx:
+                self.client.files.write("/big.bin", b"abcdefghij")
+        self.assertEqual(ctx.exception.code, "upload_incomplete")
+        self.assertEqual(self.server.to("PUT", "/store/p2"), [])
+        self.assertEqual(len(self.server.to("POST", "/v2/uploads/upl_missing/abort")), 1)
+
+    def test_upload_rejects_conflicting_unrequested_out_of_range_and_empty_entries(self) -> None:
+        cases = [
+            (
+                "part in both received and data",
+                [{"part_number": 1, "url": f"{self.server.url}/store/p1"}, {"part_number": 2, "url": f"{self.server.url}/store/p2"}],
+                [{"part_number": 1, "etag": '"e1"'}],
+                6,
+            ),
+            (
+                "conflicting received etags",
+                [{"part_number": 2, "url": f"{self.server.url}/store/p2"}],
+                [{"part_number": 1, "etag": '"e1"'}, {"part_number": 1, "etag": '"e1-other"'}],
+                6,
+            ),
+            (
+                "conflicting target urls",
+                [
+                    {"part_number": 1, "url": f"{self.server.url}/store/p1-a"},
+                    {"part_number": 1, "url": f"{self.server.url}/store/p1-b"},
+                    {"part_number": 2, "url": f"{self.server.url}/store/p2"},
+                ],
+                [],
+                6,
+            ),
+            (
+                "out-of-range received part",
+                [{"part_number": 1, "url": f"{self.server.url}/store/p1"}],
+                [{"part_number": 3, "etag": '"e3"'}],
+                6,
+            ),
+            (
+                "unrequested part on batch boundary",
+                [],
+                [{"part_number": 33, "etag": '"e33"'}],
+                132,
+            ),
+            (
+                "empty received etag",
+                [{"part_number": 2, "url": f"{self.server.url}/store/p2"}],
+                [{"part_number": 1, "etag": "   "}],
+                6,
+            ),
+            (
+                "empty target url",
+                [{"part_number": 1, "url": " "}],
+                [{"part_number": 2, "etag": '"e2"'}],
+                6,
+            ),
+        ]
+        for name, data, received, size in cases:
+            with self.subTest(name=name):
+                self.server.requests.clear()
+                self.server.queue(
+                    "POST",
+                    "/v2/spaces/spc_default/uploads",
+                    {"status": 201, "json": {"id": "upl_bad_plan", "path": "/big.bin", "part_size": 4}},
+                )
+                self.server.queue(
+                    "POST",
+                    "/v2/uploads/upl_bad_plan/parts",
+                    {"json": {"data": data, "received": received, "required_headers": {}}},
+                )
+                self.server.route("PUT", "/store/p1", {"headers": {"ETag": '"e1"'}})
+                self.server.route("PUT", "/store/p2", {"headers": {"ETag": '"e2"'}})
+                self.server.route("POST", "/v2/uploads/upl_bad_plan/abort", {"status": 204})
+
+                with patch("mirabase._files.MAX_PUT_BYTES", 2):
+                    with self.assertRaises(MirabaseError) as ctx:
+                        self.client.files.write("/big.bin", b"x" * size)
+                self.assertEqual(ctx.exception.code, "invalid_response")
+                self.assertEqual([r for r in self.server.requests if r.method == "PUT"], [])
+                self.assertEqual(len(self.server.to("POST", "/v2/uploads/upl_bad_plan/abort")), 1)
+
+    def test_upload_deduplicates_identical_received_and_target_entries(self) -> None:
+        self.server.queue(
+            "POST",
+            "/v2/spaces/spc_default/uploads",
+            {"status": 201, "json": {"id": "upl_dup", "path": "/big.bin", "part_size": 4}},
+        )
+        self.server.queue(
+            "POST",
+            "/v2/uploads/upl_dup/parts",
+            {
+                "json": {
+                    "data": [
+                        {"part_number": 2, "url": f"{self.server.url}/store/p2"},
+                        {"part_number": 2, "url": f"{self.server.url}/store/p2"},
+                    ],
+                    "received": [
+                        {"part_number": 1, "etag": '"e1"'},
+                        {"part_number": 1, "etag": '"e1"'},
+                    ],
+                    "required_headers": {},
+                }
+            },
+        )
+        self.server.route("PUT", "/store/p2", {"headers": {"ETag": '"e2"'}})
+        self.server.route(
+            "POST",
+            "/v2/uploads/upl_dup/complete",
+            {"json": {"entry": {"id": "ent_1"}, "version_id": "ver_1", "version_created": True}},
+        )
+
+        with patch("mirabase._files.MAX_PUT_BYTES", 2):
+            self.client.files.write("/big.bin", b"abcdefgh")
+        self.assertEqual(len(self.server.to("PUT", "/store/p2")), 1)
+        complete_body = json.loads(self.server.to("POST", "/v2/uploads/upl_dup/complete")[0].body)
+        self.assertEqual(
+            complete_body["parts"],
+            [{"part_number": 1, "etag": '"e1"'}, {"part_number": 2, "etag": '"e2"'}],
+        )
+
+    def test_upload_refresh_after_403_accepts_received_receipt_without_reputting(self) -> None:
+        self.server.queue(
+            "POST",
+            "/v2/spaces/spc_default/uploads",
+            {"status": 201, "json": {"id": "upl_403_rcpt", "path": "/big.bin", "part_size": 4}},
+        )
+        self.server.queue(
+            "POST",
+            "/v2/uploads/upl_403_rcpt/parts",
+            {
+                "json": {
+                    "data": [{"part_number": 1, "url": f"{self.server.url}/store/old"}],
+                    "received": [{"part_number": 2, "etag": '"e2"'}],
+                    "required_headers": {},
+                }
+            },
+        )
+        self.server.queue(
+            "POST",
+            "/v2/uploads/upl_403_rcpt/parts",
+            {"json": {"data": [], "received": [{"part_number": 1, "etag": '"e1-received"'}], "required_headers": {}}},
+        )
+        self.server.route("PUT", "/store/old", {"status": 403, "text": "expired"})
+        self.server.route(
+            "POST",
+            "/v2/uploads/upl_403_rcpt/complete",
+            {"json": {"entry": {"id": "ent_1"}, "version_id": "ver_1", "version_created": True}},
+        )
+        self.server.route("POST", "/v2/uploads/upl_403_rcpt/abort", {"status": 204})
+
+        with patch("mirabase._files.MAX_PUT_BYTES", 2):
+            result = self.client.files.write("/big.bin", b"abcdef")
+        self.assertEqual(result["version_id"], "ver_1")
+        self.assertEqual(len(self.server.to("PUT", "/store/old")), 1)
+        complete_body = json.loads(self.server.to("POST", "/v2/uploads/upl_403_rcpt/complete")[0].body)
+        self.assertEqual(
+            complete_body["parts"],
+            [{"part_number": 1, "etag": '"e1-received"'}, {"part_number": 2, "etag": '"e2"'}],
+        )
+        self.assertEqual(self.server.to("POST", "/v2/uploads/upl_403_rcpt/abort"), [])
+
+    def test_upload_refresh_after_403_rejects_conflicting_plan_and_aborts(self) -> None:
+        self.server.queue(
+            "POST",
+            "/v2/spaces/spc_default/uploads",
+            {"status": 201, "json": {"id": "upl_403_bad", "path": "/big.bin", "part_size": 4}},
+        )
+        self.server.queue(
+            "POST",
+            "/v2/uploads/upl_403_bad/parts",
+            {"json": {"data": [{"part_number": 1, "url": f"{self.server.url}/store/old"}], "required_headers": {}}},
+        )
+        self.server.queue(
+            "POST",
+            "/v2/uploads/upl_403_bad/parts",
+            {
+                "json": {
+                    "data": [{"part_number": 1, "url": f"{self.server.url}/store/new"}],
+                    "received": [{"part_number": 1, "etag": '"e1"'}],
+                    "required_headers": {},
+                }
+            },
+        )
+        self.server.route("PUT", "/store/old", {"status": 403, "text": "expired"})
+        self.server.route("POST", "/v2/uploads/upl_403_bad/abort", {"status": 204})
+
+        with patch("mirabase._files.MAX_PUT_BYTES", 2):
+            with self.assertRaises(MirabaseError) as ctx:
+                self.client.files.write("/big.bin", b"abcd")
+        self.assertEqual(ctx.exception.code, "invalid_response")
+        self.assertIs(ctx.exception.retryable, False)
+        self.assertEqual(len(self.server.to("POST", "/v2/uploads/upl_403_bad/abort")), 1)
+
+    def test_upload_rejects_empty_or_whitespace_etag_from_part_put_and_aborts(self) -> None:
+        for etag in ("", "   "):
+            with self.subTest(etag=etag):
+                self.server.requests.clear()
+                self.server.queue(
+                    "POST",
+                    "/v2/spaces/spc_default/uploads",
+                    {"status": 201, "json": {"id": "upl_no_etag", "path": "/big.bin", "part_size": 4}},
+                )
+                self.server.queue(
+                    "POST",
+                    "/v2/uploads/upl_no_etag/parts",
+                    {"json": {"data": [{"part_number": 1, "url": f"{self.server.url}/store/p1"}], "required_headers": {}}},
+                )
+                self.server.route("PUT", "/store/p1", {"headers": {"ETag": etag}})
+                self.server.route("POST", "/v2/uploads/upl_no_etag/complete", {"json": {"entry": {"id": "ent_1"}}})
+                self.server.route("POST", "/v2/uploads/upl_no_etag/abort", {"status": 204})
+
+                with patch("mirabase._files.MAX_PUT_BYTES", 2):
+                    with self.assertRaises(MirabaseError) as ctx:
+                        self.client.files.write("/big.bin", b"abcd")
+                self.assertEqual(ctx.exception.code, "upload_part_no_etag")
+                self.assertIs(ctx.exception.retryable, False)
+                self.assertEqual(self.server.to("POST", "/v2/uploads/upl_no_etag/complete"), [])
+                self.assertEqual(len(self.server.to("POST", "/v2/uploads/upl_no_etag/abort")), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

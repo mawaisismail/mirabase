@@ -30,6 +30,9 @@ func cmdKey(ctx context.Context, args []string) error {
 		return wrong
 	}
 	sub, rest := args[0], args[1:]
+	if err := checkSubcommand("key", sub, keyUsage); err != nil {
+		return err
+	}
 	fs, keyFile := manageFlags("key "+sub, keyUsage)
 	switch sub {
 	case "list":

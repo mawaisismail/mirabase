@@ -429,7 +429,7 @@ After connecting, ask the agent: “Read /notes/launch.md in Mirabase and tell m
 
 ## Troubleshooting
 
-Failed requests return an `error` object containing `code`, `status`, `message`, `request_id`, `retryable`, and, where a fixed next step exists, `remediation.action`. Branch on `code` and `remediation.action` rather than `message`. See [API conventions](https://mirabase.io/developers/conventions#errors) for the error envelope and retry rules, and [Error codes](https://mirabase.io/developers/errors#codes) for the full list.
+Failed requests return an `error` object containing `code`, `status`, `message`, `request_id`, `retryable`, and, where a fixed next step exists, `remediation.action`. Branch on `code` and `remediation.action` rather than `message`. See [API conventions](https://mirabase.io/developers/conventions#errors) for the error envelope and retry rules, and [Error codes](https://mirabase.io/developers/errors#codes) for the full list. If something still does not work, [open a bug report](https://github.com/mirabase/mirabase/issues/new?template=bug_report.yml) with the `request_id`, and remove API keys and personal data first.
 
 <!-- table: Common quickstart errors -->
 | Status and code | Cause | What to do |

@@ -576,7 +576,7 @@ export class HttpClient {
           });
         }
         const etag = attempt.response.headers.get("etag");
-        if (etag === null) {
+        if (etag === null || etag.trim() === "") {
           throw new MirabaseError({
             status: attempt.response.status,
             code: "upload_part_no_etag",

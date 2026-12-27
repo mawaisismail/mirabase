@@ -8,6 +8,7 @@ packages:
   - "mcp-setup"
   - "core-loop"
   - "coding-agent-memory"
+  - "context-tests"
   - "sandcastle-memory"
   - "battle-training-mcp"
   - "open-multi-agent"

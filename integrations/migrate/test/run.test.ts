@@ -414,6 +414,42 @@ describe("the state file", () => {
     expect(readState(file).size).toBe(2);
   });
 
+  test("counts all log lines across aliases, including undo, without changing live records", () => {
+    const file = join(tmp(), "state.json");
+    const state = ledger(file);
+    const item = { key: "current", aliases: ["earlier", "current", "earlier"] };
+    expect(state.recordCount(item)).toBe(0);
+    state.record({ k: "earlier", d: "a" });
+    state.record({ k: "earlier", d: "b" });
+    state.record({ k: "current", d: "c" });
+    state.record({ k: "unrelated" });
+    expect(state.recordCount(item)).toBe(3);
+    expect(state.recordOf(item)).toEqual({ k: "current", d: "c" });
+    state.record({ k: "earlier", undone: true });
+    expect(state.recordCount(item)).toBe(4);
+
+    const read = StateLog.read(file);
+    expect(read.recordCount(item)).toBe(4);
+    read.appendUndone("current");
+    expect(read.recordCount(item)).toBe(5);
+    expect(read.recordOf(item)).toBeUndefined();
+    expect([...read.records()]).toEqual([{ k: "unrelated" }]);
+
+    const reopened = ledger(file);
+    expect(reopened.recordCount(item)).toBe(5);
+    reopened.record({ k: "earlier", d: "a" });
+    expect(reopened.recordCount(item)).toBe(6);
+    expect(StateLog.read(file).recordCount(item)).toBe(6);
+  });
+
+  test("counts the records written when a version 1 log is upgraded", () => {
+    const file = join(tmp(), "state.json");
+    writeState(file, new Set(["earlier"]));
+    const item = { key: "current", aliases: ["earlier"] };
+    expect(ledger(file).recordCount(item)).toBe(1);
+    expect(StateLog.read(file).recordCount(item)).toBe(1);
+  });
+
   test("is tied to its destination: another API or placement is refused, not skipped", () => {
     const file = join(tmp(), "state.json");
     ledger(file);
@@ -868,6 +904,7 @@ describe("the command", () => {
   let fileContents: Map<string, string>;
   let deleted: Set<string>;
   let failSecondEntryDelete: boolean;
+  let refuseFileWrite: boolean;
 
   beforeEach(async () => {
     dir = mkdtempSync(join(tmpdir(), "mirabase-migrate-cli-"));
@@ -880,6 +917,7 @@ describe("the command", () => {
     fileContents = new Map();
     deleted = new Set();
     failSecondEntryDelete = false;
+    refuseFileWrite = false;
     const fileWrites = new Map<string, string>();
     // A stand-in Mirabase API on loopback.
     server = createServer((request, response) => {
@@ -904,6 +942,7 @@ describe("the command", () => {
         if (method === "GET" && path.startsWith("/v2/entries/")) return reply(200, { id: path.slice(12) });
         // A file is one Entry per Space, whichever write put it there.
         if (method === "PUT" && path.includes("/files")) {
+          if (refuseFileWrite) return reply(401, { error: { code: "unauthorized", message: "invalid key" } });
           const url = new URL(path, "http://127.0.0.1");
           const file = `${url.pathname}?${url.searchParams.get("path") ?? ""}`;
           const idempotency = request.headers["idempotency-key"] as string | undefined;
@@ -973,6 +1012,7 @@ describe("the command", () => {
     const cases = [
       [["pull", "--help"], "MEM0_API_KEY"],
       [["pull", "mem0", "--help"], "--source-url"],
+      [["pull", "openwebui", "--help"], "OPENWEBUI_API_KEY"],
       [["pull", "-h"], "MEM0_API_KEY"],
       [["undo", "--help"], "--apply"],
       [["undo", "-h"], "--json"],
@@ -997,6 +1037,16 @@ describe("the command", () => {
     const pull = await run(["pull"], offline());
     expect(pull.status).toBe(2);
     expect(pull.stderr).toContain("Usage: mirabase-migrate pull mem0");
+    expect(pull.stderr).toContain("mirabase-migrate pull openwebui --out <folder> --source-url <url>");
+    for (const [args, message] of [
+      [["pull", "openwebui", "--source-url", "http://127.0.0.1:9"], "Name the folder to save to"],
+      [["pull", "openwebui", "--out", "pulled"], "Name the address of your Open WebUI"],
+      [["pull", "openwebui", "--out", "pulled", "--source-url", "http://127.0.0.1:9"], "Set OPENWEBUI_API_KEY"],
+    ] as const) {
+      const result = await run([...args], offline());
+      expect(result.status).toBe(2);
+      expect(result.stderr).toContain(message);
+    }
     const undo = await run(["undo"], offline());
     expect(undo.status).toBe(2);
     expect(undo.stderr).toContain("Name the state file of the import to undo");
@@ -1006,7 +1056,7 @@ describe("the command", () => {
     const before = readdirSync(dir);
     const cases: [string[], string][] = [
       [["mem0", "mem0-array.json", "--space-prefix", "mem0:"], "--space-prefix applies with --space-per-user only."],
-      [["mem0", "mem0-array.json", "--out", "out.jsonl"], "pull mem0"],
+      [["mem0", "mem0-array.json", "--out", "out.jsonl"], "`pull mem0` and `pull openwebui`"],
       [["mem0", "mem0-array.json", "--source-url", "http://127.0.0.1:4010"], "pull mem0"],
       [["undo", "--state", "missing.json", "--yes"], "use --apply"],
       [["undo", "--state", "missing.json", "--space", "spc_x"], "--space does not apply to undo."],
@@ -1407,6 +1457,106 @@ describe("the command", () => {
     expect(rerun.status).toBe(0);
     expect(JSON.parse(rerun.stdout).report).toMatchObject({ written: 0, alreadyDone: 1, failed: [] });
     expect(posts()).toEqual([]);
+  });
+
+  test.each([
+    ["generic", "generic", "generic", "generic"],
+    ["markdown", "markdown", "markdown", "markdown"],
+    ["generic", "markdown", "generic", "markdown"],
+  ])("repeated edits under %s, %s, %s, %s write the latest content", async (...sources) => {
+    const notes = join(dir, "Notes");
+    mkdirSync(notes);
+    const file = join(notes, "a.md");
+    const original = "# Original note\n";
+    const edited = "# Edited note\n";
+    const state = `${notes}.mirabase-import.state`;
+    const keys: (string | undefined)[] = [];
+    let previousDigest: string | undefined;
+    for (const [index, text] of [original, edited, original, edited].entries()) {
+      writeFileSync(file, text);
+      requests.length = 0;
+      const source = sources[index] as string;
+      const result = await run([source, notes, "--apply", "--json"], env());
+      expect(result.status).toBe(0);
+      expect(JSON.parse(result.stdout).report).toMatchObject({ written: 1, alreadyDone: 0, failed: [] });
+      const writes = posts();
+      expect(writes).toHaveLength(1);
+      expect(writes[0]?.method).toBe("PUT");
+      expect([...fileContents.values()]).toEqual([text]);
+      const record = [...StateLog.read(state).records()].at(-1);
+      // The fourth write must count all three earlier records, even across sources.
+      expect(writes[0]?.idempotency).toBe(idempotencyKeyOf(source, record?.k ?? "", digestOf(text), undefined, previousDigest, index));
+      previousDigest = record?.d;
+      keys.push(writes[0]?.idempotency);
+      expect(new Set(keys).size).toBe(keys.length);
+    }
+  });
+
+  test.each(["generic", "markdown"])("a full undo followed by re-import as %s restores the file", async (source) => {
+    const notes = join(dir, "Notes");
+    mkdirSync(notes);
+    const text = "# Original note\n";
+    writeFileSync(join(notes, "a.md"), text);
+    const state = `${notes}.mirabase-import.state`;
+    const args = [source, notes, "--apply", "--json"];
+    const first = await run(args, env());
+    expect(first.status).toBe(0);
+    expect(JSON.parse(first.stdout).report).toMatchObject({ written: 1, failed: [] });
+    const key = posts()[0]?.idempotency;
+    const records = [...StateLog.read(state).records()];
+    expect(records).toHaveLength(1);
+    expect(records[0]?.e).toBeDefined();
+    const entryPath = `/v2/entries/${records[0]?.e}`;
+
+    requests.length = 0;
+    const undo = await run(["undo", "--state", state, "--apply", "--json"], env());
+    expect(undo.status).toBe(0);
+    expect(JSON.parse(undo.stdout).report).toMatchObject({ deleted: 1, failed: [] });
+    expect([...deleted]).toEqual([entryPath]);
+    expect([...StateLog.read(state).records()]).toEqual([]);
+
+    requests.length = 0;
+    const restored = await run(args, env());
+    expect(restored.status).toBe(0);
+    expect(JSON.parse(restored.stdout).report).toMatchObject({ written: 1, alreadyDone: 0, failed: [] });
+    expect(posts()).toHaveLength(1);
+    expect([...deleted]).toEqual([]);
+    expect([...fileContents.values()]).toEqual([text]);
+    expect(posts()[0]?.idempotency).not.toBe(key);
+    expect([...StateLog.read(state).records()]).toHaveLength(1);
+  });
+
+  test.each(["generic", "markdown"])("a failed file write under %s keeps its key on retry", async (source) => {
+    const notes = join(dir, "Notes");
+    mkdirSync(notes);
+    const file = join(notes, "a.md");
+    const state = `${notes}.mirabase-import.state`;
+    const args = [source, notes, "--apply", "--json"];
+    const keys: (string | undefined)[] = [];
+    for (const text of ["# Original note\n", "# Edited note\n"]) {
+      writeFileSync(file, text);
+      const previous = existsSync(state) ? readFileSync(state, "utf8").trim().split("\n").slice(1) : [];
+      requests.length = 0;
+      refuseFileWrite = true;
+      const failed = await run(args, env());
+      expect(failed.status).toBe(1);
+      expect(JSON.parse(failed.stdout).report).toMatchObject({ written: 0, stopped: expect.any(String) });
+      expect(posts()).toHaveLength(1);
+      const key = posts()[0]?.idempotency;
+      expect(key).toMatch(/^migrate-[a-z]+-[0-9a-f]{40}$/u);
+      expect(readFileSync(state, "utf8").trim().split("\n").slice(1)).toEqual(previous);
+
+      requests.length = 0;
+      refuseFileWrite = false;
+      const retried = await run(args, env());
+      expect(retried.status).toBe(0);
+      expect(JSON.parse(retried.stdout).report).toMatchObject({ written: 1, failed: [] });
+      expect(posts()).toHaveLength(1);
+      expect(posts()[0]?.idempotency).toBe(key);
+      expect([...fileContents.values()]).toEqual([text]);
+      keys.push(key);
+      expect(new Set(keys).size).toBe(keys.length);
+    }
   });
 
   test.each(["generic", "markdown"])("an interrupted undo restores the first file when re-imported as %s", async (source) => {

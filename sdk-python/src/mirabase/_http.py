@@ -523,7 +523,7 @@ class HttpClient:
                     retryable=True if error.status >= 500 else None,
                     operation="upload_part",
                 ) from error
-            if etag is None:
+            if etag is None or not etag.strip():
                 raise MirabaseError(
                     status=200,
                     code="upload_part_no_etag",

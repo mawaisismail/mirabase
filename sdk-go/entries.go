@@ -100,6 +100,23 @@ func (s *EntriesService) ListVersions(entryID string, params *ListParams, opts .
 	})
 }
 
+// Diff compares two versions of an Entry, from to to. to may be empty, which compares to the latest version.
+// Text files of at most 1 MiB compare their original bytes; anything else compares extracted text.
+func (s *EntriesService) Diff(ctx context.Context, entryID, from, to string, opts ...RequestOption) (*VersionDiff, error) {
+	out := &VersionDiff{}
+	r := &request{
+		op:         opEntriesDiff,
+		pathParams: map[string]string{"entry_id": entryID},
+		query:      urlValues(map[string]string{"from": from, "to": to}),
+	}
+	meta, err := s.c.t.call(ctx, r, nil, out, opts)
+	if err != nil {
+		return nil, err
+	}
+	out.Meta = meta
+	return out, nil
+}
+
 // Revert makes an older version the latest by writing its content as a new version; no version is removed.
 // Reverting to the latest version does nothing. ifMatch may be empty (the last write wins); with the Entry's
 // current ETag the revert fails with 412 precondition_failed when the file changed since it was read.

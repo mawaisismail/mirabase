@@ -76,11 +76,9 @@ the maintainers stays open however old it is.
    approved the runs: so comment there when you have pushed. With no reply it is marked `stale` after 30 days and closed
    14 days later; comment on it and a maintainer reopens it. A pull request that waits on the maintainers is never
    closed for its age.
-4. **Approved.** For now, the change is applied in the maintainers' repository and reaches `main` in the next export
-   commit, with a `Co-authored-by` line for you
-   ([How approved pull requests reach main](../../CONTRIBUTING.md#how-approved-pull-requests-reach-main-for-now)). The
-   pull request is labeled `landed` and closed with a link to that commit: **closed with `landed` means accepted**.
-   The release notes of the next version list everyone credited this way.
+4. **Approved.** A maintainer squash-merges the pull request on GitHub. The commit on `main` keeps you as the author
+   ([How approved pull requests reach main](../../CONTRIBUTING.md#how-approved-pull-requests-reach-main)), and the
+   release notes of the next version list you.
 5. **Not accepted.** The pull request is closed with the reason. If the idea is good but the change is not, the
    maintainer says what would work.
 
@@ -96,11 +94,9 @@ Once a week, in this order:
 3. [Unanswered questions](https://github.com/mirabase/mirabase/discussions/categories/q-a?discussions_q=is%3Aunanswered):
    answer, or point to the page that answers it, and fix that page if it did not.
 4. Keep three to five [`good first issue`](https://github.com/mirabase/mirabase/labels/good%20first%20issue) issues
-   open and unclaimed, and remove `claimed` from those with no progress for 7 days. The first batch
-   ([good-first-issues.md](good-first-issues.md)) is opened at once with [open-issues.sh](open-issues.sh), so it
-   starts with more.
-5. Pull requests applied since the last triage: label them `landed` and close them with the link to the export
-   commit.
+   open and unclaimed, and remove `claimed` from those with no progress for 7 days. Bring the lists in
+   [Start here (#151)](https://github.com/mirabase/mirabase/issues/151) up to date.
+5. Approved pull requests that are still open: squash-merge them.
 
 Every working day: [`priority/p0`](https://github.com/mirabase/mirabase/issues?q=is%3Aopen+label%3Apriority%2Fp0) issues
 and the security reports.

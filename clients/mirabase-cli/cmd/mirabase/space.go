@@ -79,6 +79,9 @@ func cmdSpace(ctx context.Context, args []string) error {
 		return usageError{errors.New(spaceUsage)}
 	}
 	sub, rest := args[0], args[1:]
+	if err := checkSubcommand("space", sub, spaceUsage); err != nil {
+		return err
+	}
 	fs, keyFile := manageFlags("space "+sub, spaceUsage)
 	wrong := usageError{errors.New(spaceUsage)}
 	switch sub {

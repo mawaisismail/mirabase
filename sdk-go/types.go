@@ -117,6 +117,24 @@ type VersionProposal struct {
 	Status string `json:"status"`
 }
 
+// VersionDiff compares two versions of an Entry. Text files of at most 1 MiB compare their original bytes; anything
+// else compares the text processing extracted, once both versions are processed.
+type VersionDiff struct {
+	EntryID       string `json:"entry_id"`
+	FromVersionID string `json:"from_version_id"`
+	ToVersionID   string `json:"to_version_id"`
+	// Identical is true when both versions hold the same bytes; UnifiedDiff is then empty.
+	Identical bool `json:"identical"`
+	// Basis is what was compared: "original" (original bytes of two text files) or "text" (extracted text).
+	Basis string `json:"basis"`
+	// UnifiedDiff is the difference in unified diff format. Empty when Identical; absent when DiffOmitted is set.
+	UnifiedDiff string `json:"unified_diff,omitempty"`
+	// DiffOmitted says why UnifiedDiff is absent: "too_large", "not_text" or "content_not_ready".
+	DiffOmitted string `json:"diff_omitted,omitempty"`
+
+	Meta ResponseMeta `json:"-"`
+}
+
 // FileWrite is the result of writing a file on main.
 type FileWrite struct {
 	Entry             Entry  `json:"entry"`

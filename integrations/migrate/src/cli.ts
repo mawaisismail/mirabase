@@ -4,7 +4,7 @@
  *
  * Without --apply it reads the export and prints what it would write: no network request is made and no key is
  * needed. With --apply it writes to the Mirabase account of MIRABASE_API_KEY. Import never contacts the other
- * product; `pull mem0` is a separate, read-only command. `langmem` is accepted as another name for `langgraph`.
+ * product; `pull mem0` and `pull openwebui` are separate, read-only commands. `langmem` is accepted as another name for `langgraph`.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
@@ -18,6 +18,7 @@ import { plural, SETTINGS_REASONS, SOURCE_LABELS, skipLabel } from "./labels.js"
 import { planInputs } from "./load.js";
 import type { Plan, PlanItem, Source } from "./plan.js";
 import { pullMem0 } from "./pull/mem0.js";
+import { pullOpenwebui } from "./pull/openwebui.js";
 import { isMemoryFolder, MEMORY_FOLDER_NEEDS_NAME } from "./sources/claude-code.js";
 import {
   applyPlan,
@@ -37,9 +38,9 @@ import {
 } from "./run.js";
 import { DestinationMismatchError, defaultStateFile, isStateFile, normaliseApi, StateLog } from "./state.js";
 
-const SOURCES: readonly Source[] = ["mem0", "zep", "graphiti", "letta", "hindsight", "chatgpt", "claude", "claude-code", "langgraph", "memos", "supermemory", "cognee", "markdown", "generic"];
+const SOURCES: readonly Source[] = ["mem0", "zep", "graphiti", "letta", "hindsight", "chatgpt", "claude", "claude-code", "openwebui", "langgraph", "memos", "supermemory", "cognee", "markdown", "generic"];
 /** Names readers answer to besides their source name. */
-const SOURCE_ALIASES: Readonly<Record<string, Source>> = { langmem: "langgraph", obsidian: "markdown" };
+const SOURCE_ALIASES: Readonly<Record<string, Source>> = { langmem: "langgraph", obsidian: "markdown", "open-webui": "openwebui" };
 const SOURCE_LIST = SOURCES.map((source) =>
   source === "langgraph" ? "langgraph (or langmem)" : source === "markdown" ? "markdown (or obsidian)" : source,
 ).join(", ");
@@ -48,10 +49,15 @@ const DEFAULT_API = "https://api.mirabase.io";
 const FREE_WRITES_PER_MINUTE = 60;
 const FREE_WRITES_PER_MONTH = 10_000;
 
-const PULL_USAGE = "mirabase-migrate pull mem0 --out <file.jsonl> [--source-url <url>]";
+const PULL_MEM0_USAGE = "mirabase-migrate pull mem0 --out <file.jsonl> [--source-url <url>]";
+const PULL_OPENWEBUI_USAGE = "mirabase-migrate pull openwebui --out <folder> --source-url <url>";
 const UNDO_USAGE = "mirabase-migrate undo --state <file> [--apply] [--json] [--api-url <url>]";
-const PULL_HELP = `Usage: ${PULL_USAGE}
-Reads memories from the Mem0 API into JSON Lines. Set MEM0_API_KEY; --source-url points at a self-hosted Mem0 API.`;
+const PULL_HELP = `Usage: ${PULL_MEM0_USAGE}
+Reads memories from the Mem0 API into JSON Lines. Set MEM0_API_KEY; --source-url points at a self-hosted Mem0 API.
+
+Usage: ${PULL_OPENWEBUI_USAGE}
+Saves your memories and the files of your own knowledge bases from the Open WebUI at --source-url to a new folder.
+Set OPENWEBUI_API_KEY.`;
 const UNDO_HELP = `Usage: ${UNDO_USAGE}
 Without --apply it lists what would be undone. --json prints the plan or report; --api-url overrides the destination in the state file.`;
 
@@ -60,7 +66,8 @@ const USAGE = `Usage:
       [--space <id> | --space-per-user] [--space-prefix <p>] [--owner <id>] [--name <id>]
       [--state <file>] [--api-url <url>] [--no-redact-secrets] [--no-provenance] [--no-verify]
       [--include-history] [--facts] [--bank <id>] [--owner-from-tag <prefix>] [--show <n>] [--json] [-v | --version]
-  ${PULL_USAGE}
+  ${PULL_MEM0_USAGE}
+  ${PULL_OPENWEBUI_USAGE}
   ${UNDO_USAGE}
   ${AGENTS_USAGE}
 
@@ -318,12 +325,23 @@ async function pullCommand(args: readonly string[]): Promise<number> {
     return 0;
   }
   refuseUnusedFlags(parsed, "pull", ["--out", "--source-url"], ["--help", "-h"]);
-  if (positional[0] !== "mem0" || positional.length !== 1) throw new UsageError(`Usage: ${PULL_USAGE}`);
+  const product = positional[0];
+  if ((product !== "mem0" && product !== "openwebui") || positional.length !== 1) throw new UsageError(`Usage: ${PULL_MEM0_USAGE}\n       ${PULL_OPENWEBUI_USAGE}`);
   const out = values.get("--out");
+  const sourceUrl = values.get("--source-url");
+  const deps = { fetch: globalThis.fetch, sleep: (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)), log: (line: string) => console.log(line) };
+  if (product === "openwebui") {
+    if (out === undefined) throw new UsageError("Name the folder to save to: --out <folder>.");
+    if (sourceUrl === undefined) throw new UsageError("Name the address of your Open WebUI: --source-url <url>, such as http://localhost:3000.");
+    const key = (process.env.OPENWEBUI_API_KEY ?? "").trim();
+    if (key === "") throw new UsageError("Set OPENWEBUI_API_KEY to your Open WebUI API key. It is used only to read your memories and files and is never written anywhere.");
+    await pullOpenwebui({ key, out, sourceUrl, ...deps });
+    return 0;
+  }
   if (out === undefined) throw new UsageError("Name the file to save to: --out <file.jsonl>.");
   const key = (process.env.MEM0_API_KEY ?? "").trim();
   if (key === "") throw new UsageError("Set MEM0_API_KEY to your Mem0 API key. It is used only to read your memories and is never written anywhere.");
-  await pullMem0({ key, out, sourceUrl: values.get("--source-url"), fetch: globalThis.fetch, sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)), log: (line) => console.log(line) });
+  await pullMem0({ key, out, sourceUrl, ...deps });
   return 0;
 }
 
@@ -502,7 +520,7 @@ async function main(args: readonly string[]): Promise<number> {
     console.log(USAGE);
     return 0;
   }
-  if (values.has("--out") || values.has("--source-url")) throw new UsageError("--out and --source-url apply to `pull mem0`, not an import.");
+  if (values.has("--out") || values.has("--source-url")) throw new UsageError("--out and --source-url apply to `pull mem0` and `pull openwebui`, not an import.");
   if (values.has("--decisions") || switches.has("--count")) throw new UsageError("--decisions and --count apply to `agents` only.");
   if (values.has("--space-prefix") && !switches.has("--space-per-user")) throw new UsageError("--space-prefix applies with --space-per-user only.");
   const first = positional[0];

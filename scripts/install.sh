@@ -633,6 +633,7 @@ main() {
     say "Fix what is marked FAIL, then run the installer again: it starts what is there and downloads nothing twice." >&2
     say "The logs: cd $dir && docker compose -f $COMPOSE_FILE logs engine embed-model" >&2
     say "docs/troubleshooting.md in that directory lists the usual causes." >&2
+    say "Still stuck? Report it, without keys or personal data: https://github.com/$REPO/issues/new?template=bug_report.yml" >&2
     exit 1
   fi
 

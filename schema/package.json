@@ -4,6 +4,7 @@
   "private": true,
   "license": "Apache-2.0",
   "description": "Mirabase developer API: TypeSpec source of the OpenAPI document",
+  "packageManager": "npm@11.21.3",
   "scripts": {
     "compile": "tsp compile developer.tsp --config tspconfig.developer.yaml && node scripts/developer-public-spec.mjs --write"
   },

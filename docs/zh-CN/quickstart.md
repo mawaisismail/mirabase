@@ -430,7 +430,7 @@ claude mcp add --transport http --scope user mirabase "$MIRABASE_API_URL/mcp?too
 <a id="troubleshooting"></a>
 ## 排查错误
 
-失败的请求会返回 `error` 对象，包含 `code`、`status`、`message`、`request_id`、`retryable`，以及在存在固定后续步骤时的 `remediation.action`。处理错误时按 `code` 和 `remediation.action` 判断，不要依赖 `message`。错误响应结构和重试规则见 [API 约定](https://mirabase.io/zh/developers/conventions#errors)，完整错误码列表见 [错误码](https://mirabase.io/zh/developers/errors#codes)。
+失败的请求会返回 `error` 对象，包含 `code`、`status`、`message`、`request_id`、`retryable`，以及在存在固定后续步骤时的 `remediation.action`。处理错误时按 `code` 和 `remediation.action` 判断，不要依赖 `message`。错误响应结构和重试规则见 [API 约定](https://mirabase.io/zh/developers/conventions#errors)，完整错误码列表见 [错误码](https://mirabase.io/zh/developers/errors#codes)。如果仍有问题，欢迎[提交缺陷报告](https://github.com/mirabase/mirabase/issues/new?template=bug_report.yml)，附上 `request_id`，并先删去 API Key 和个人信息。
 
 <!-- table: 快速开始常见错误 -->
 | 状态码与错误码 | 原因 | 处理方式 |
