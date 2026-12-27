@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -600,5 +601,270 @@ func TestPullCancelDuringConcurrentDownloadDoesNotRace(t *testing.T) {
 	}
 	if len(m.Files) != count {
 		t.Fatalf("manifest has %d files, want %d (unsent entries must be preserved)", len(m.Files), count)
+	}
+}
+
+// DryRun reports every file that would be downloaded and keeps the same counts as a real run, without downloading
+// file content, creating directories, changing files or writing the manifest.
+func TestPullDryRun(t *testing.T) {
+	r := setup(t)
+	r.put(t, "/a.md", "a1", "text/markdown")
+	r.put(t, "/sub/b.md", "b1", "text/markdown")
+	r.put(t, "/c.md", "c1", "text/markdown")
+	dir := filepath.Join(t.TempDir(), "out")
+
+	// New directory: nothing exists yet, every file counts as new, nothing is created or downloaded.
+	res := r.pull(t, Options{Dir: dir, DryRun: true})
+	if res.Downloaded != 3 || res.Unchanged != 0 || res.Failed != 0 || len(res.Kept) != 0 || res.Skipped != 0 || res.Gone != 0 {
+		t.Fatalf("new dir dry run: %+v", res)
+	}
+	if !slices.Equal(res.WouldDownload, []string{"/a.md", "/c.md", "/sub/b.md"}) {
+		t.Fatalf("new dir would download: %v", res.WouldDownload)
+	}
+	if r.fileReads() != 0 {
+		t.Fatalf("dry run downloaded %d files", r.fileReads())
+	}
+	if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("dry run created %s: %v", dir, err)
+	}
+
+	// Real pull, then a dry run with nothing changed.
+	if res = r.pull(t, Options{Dir: dir}); res.Downloaded != 3 || res.Failed != 0 {
+		t.Fatalf("real pull: %+v", res)
+	}
+	reads := r.fileReads()
+	manifestBefore := content(t, filepath.Join(dir, ManifestName))
+	res = r.pull(t, Options{Dir: dir, DryRun: true})
+	if res.Downloaded != 0 || res.Unchanged != 3 || len(res.WouldDownload) != 0 || len(res.Kept) != 0 || res.Failed != 0 {
+		t.Fatalf("unchanged dry run: %+v", res)
+	}
+	if r.fileReads() != reads {
+		t.Fatalf("unchanged dry run downloaded %d files", r.fileReads()-reads)
+	}
+
+	// Second run after one file changed on the server and another was added in a new subfolder.
+	r.put(t, "/a.md", "a2", "text/markdown")
+	r.put(t, "/newdir/d.md", "d1", "text/markdown")
+	res = r.pull(t, Options{Dir: dir, DryRun: true})
+	if res.Downloaded != 2 || res.Unchanged != 2 || len(res.Kept) != 0 || res.Failed != 0 {
+		t.Fatalf("changed server dry run: %+v", res)
+	}
+	if !slices.Equal(res.WouldDownload, []string{"/a.md", "/newdir/d.md"}) {
+		t.Fatalf("changed server would download: %v", res.WouldDownload)
+	}
+	if r.fileReads() != reads {
+		t.Fatalf("changed server dry run downloaded %d files", r.fileReads()-reads)
+	}
+	if got := content(t, filepath.Join(dir, "a.md")); got != "a1" {
+		t.Fatalf("a.md was changed by dry run: %q", got)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "newdir")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("dry run created subfolder newdir: %v", err)
+	}
+	if got := content(t, filepath.Join(dir, ManifestName)); got != manifestBefore {
+		t.Fatal("dry run modified the manifest")
+	}
+
+	// Locally modified file: kept without Force, listed with Force, and never overwritten.
+	os.WriteFile(filepath.Join(dir, "c.md"), []byte("edited here"), 0o644)
+	r.logs = nil
+	res = r.pull(t, Options{Dir: dir, DryRun: true})
+	if res.Downloaded != 2 || res.Unchanged != 1 || res.Failed != 0 || !slices.Equal(res.Kept, []string{"/c.md"}) {
+		t.Fatalf("modified without force: %+v", res)
+	}
+	if !slices.Equal(res.WouldDownload, []string{"/a.md", "/newdir/d.md"}) {
+		t.Fatalf("modified without force would download: %v", res.WouldDownload)
+	}
+	if len(r.logs) != 1 || !strings.Contains(r.logs[0], "kept /c.md: modified locally; --force") {
+		t.Fatalf("logs: %v", r.logs)
+	}
+	res = r.pull(t, Options{Dir: dir, DryRun: true, Force: true})
+	if res.Downloaded != 3 || res.Unchanged != 1 || len(res.Kept) != 0 || res.Failed != 0 {
+		t.Fatalf("modified with force: %+v", res)
+	}
+	if !slices.Equal(res.WouldDownload, []string{"/a.md", "/c.md", "/newdir/d.md"}) {
+		t.Fatalf("modified with force would download: %v", res.WouldDownload)
+	}
+	if r.fileReads() != reads {
+		t.Fatalf("force dry run downloaded %d files", r.fileReads()-reads)
+	}
+	if got := content(t, filepath.Join(dir, "c.md")); got != "edited here" {
+		t.Fatalf("c.md was overwritten by dry run --force: %q", got)
+	}
+	if got := content(t, filepath.Join(dir, ManifestName)); got != manifestBefore {
+		t.Fatal("force dry run modified the manifest")
+	}
+}
+
+// DryRun reports paths traversing a local symlink as failed, matching a real run, and writes nothing.
+func TestPullDryRunDoesNotWriteThroughLinks(t *testing.T) {
+	dir := t.TempDir()
+	hooks := filepath.Join(dir, ".git", "hooks")
+	os.MkdirAll(hooks, 0o755)
+	if err := os.Symlink(".git/hooks", filepath.Join(dir, "docs")); err != nil {
+		t.Skip(err)
+	}
+	one := int64(1)
+	c := treeServer(t, []api.TreeNode{
+		{Path: "/docs", Kind: "dir"},
+		{Path: "/docs/new", Kind: "dir"},
+		{Path: "/docs/post-commit", Kind: "file", ETag: `"v1"`, Size: &one},
+		{Path: "/good.md", Kind: "file", ETag: `"v1"`, Size: &one},
+	})
+	var logs []string
+	res, err := Run(context.Background(), c, Options{Space: "s", Dir: dir, Force: true, DryRun: true,
+		Log: func(f string, a ...any) { logs = append(logs, fmt.Sprintf(f, a...)) }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Downloaded != 1 || res.Failed != 3 || !slices.Equal(res.WouldDownload, []string{"/good.md"}) {
+		t.Fatalf("%+v %v", res, logs)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "good.md")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("dry run wrote good.md: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, ManifestName)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("dry run wrote %s: %v", ManifestName, err)
+	}
+}
+
+// DryRun matches a real run when a local non-directory obstructs a server directory or child file, and when --force
+// meets a local directory where a server file should go.
+func TestPullDryRunReportsNonDirectoryParentsAndForceOnDirectory(t *testing.T) {
+	t.Run("local file obstructs server directory and child", func(t *testing.T) {
+		r := setup(t)
+		r.put(t, "/docs/a.md", "a", "text/markdown")
+		r.put(t, "/docs/sub/b.md", "b", "text/markdown")
+		r.put(t, "/good.md", "good", "text/markdown")
+
+		makeDir := func() string {
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, "docs"), []byte("not a dir"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			return dir
+		}
+
+		dryDir := makeDir()
+		dry := r.pull(t, Options{Dir: dryDir, DryRun: true})
+		if r.fileReads() != 0 {
+			t.Fatalf("dry run downloaded %d files", r.fileReads())
+		}
+		if got := content(t, filepath.Join(dryDir, "docs")); got != "not a dir" {
+			t.Fatalf("dry run modified docs: %q", got)
+		}
+		if _, err := os.Stat(filepath.Join(dryDir, "good.md")); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("dry run wrote good.md: %v", err)
+		}
+		if _, err := os.Stat(filepath.Join(dryDir, ManifestName)); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("dry run wrote %s: %v", ManifestName, err)
+		}
+
+		realDir := makeDir()
+		real := r.pull(t, Options{Dir: realDir})
+		if dry.Downloaded != real.Downloaded || dry.Failed != real.Failed || dry.Unchanged != real.Unchanged ||
+			len(dry.Kept) != len(real.Kept) || dry.Skipped != real.Skipped || dry.Gone != real.Gone {
+			t.Fatalf("dry=%+v != real=%+v", dry, real)
+		}
+		if dry.Downloaded != 1 || dry.Failed == 0 || !slices.Equal(dry.WouldDownload, []string{"/good.md"}) {
+			t.Fatalf("dry=%+v", dry)
+		}
+	})
+
+	t.Run("local directory where server file should go", func(t *testing.T) {
+		r := setup(t)
+		r.put(t, "/docs", "file-docs", "text/plain")
+		r.put(t, "/empty", "file-empty", "text/plain")
+		r.put(t, "/good.md", "good", "text/markdown")
+
+		makeDir := func() string {
+			dir := t.TempDir()
+			if err := os.MkdirAll(filepath.Join(dir, "docs"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, "docs", "keep.txt"), []byte("keep"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.MkdirAll(filepath.Join(dir, "empty"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			return dir
+		}
+
+		// Without Force: existing local directories are kept.
+		dryDir := makeDir()
+		dryKeep := r.pull(t, Options{Dir: dryDir, DryRun: true})
+		if dryKeep.Downloaded != 1 || dryKeep.Failed != 0 ||
+			!slices.Equal(dryKeep.Kept, []string{"/docs", "/empty"}) ||
+			!slices.Equal(dryKeep.WouldDownload, []string{"/good.md"}) {
+			t.Fatalf("dry without force: %+v", dryKeep)
+		}
+
+		// With Force: replacing a directory with a file fails, matching a real run.
+		dryForce := r.pull(t, Options{Dir: dryDir, DryRun: true, Force: true})
+		if r.fileReads() != 0 {
+			t.Fatalf("dry run --force downloaded %d files", r.fileReads())
+		}
+		if _, err := os.Stat(filepath.Join(dryDir, "good.md")); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("dry run --force wrote good.md: %v", err)
+		}
+		if _, err := os.Stat(filepath.Join(dryDir, ManifestName)); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("dry run --force wrote %s: %v", ManifestName, err)
+		}
+
+		realDir := makeDir()
+		realForce := r.pull(t, Options{Dir: realDir, Force: true})
+		if dryForce.Downloaded != realForce.Downloaded || dryForce.Failed != realForce.Failed ||
+			dryForce.Unchanged != realForce.Unchanged || len(dryForce.Kept) != len(realForce.Kept) {
+			t.Fatalf("dryForce=%+v != realForce=%+v", dryForce, realForce)
+		}
+		if dryForce.Downloaded != 1 || dryForce.Failed != 2 || !slices.Equal(dryForce.WouldDownload, []string{"/good.md"}) {
+			t.Fatalf("dryForce=%+v", dryForce)
+		}
+	})
+}
+
+func TestPullDryRunDestinationLinks(t *testing.T) {
+	r := setup(t)
+	r.put(t, "/a.md", "a", "text/markdown")
+	dir := t.TempDir()
+	link := filepath.Join(dir, "link")
+	target := filepath.Join(dir, "target")
+	if err := os.Symlink(target, link); err != nil {
+		t.Skip(err)
+	}
+	for _, dest := range []string{link, filepath.Join(link, "new")} {
+		if _, err := Run(r.ctx, r.c, Options{Space: "s", Dir: dest, DryRun: true}); err == nil {
+			t.Fatalf("dry run accepted broken destination %s", dest)
+		}
+	}
+	if err := os.Mkdir(target, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	res, err := Run(r.ctx, r.c, Options{Space: "s", Dir: filepath.Join(link, "new"), DryRun: true})
+	if err != nil || res.Downloaded != 1 || r.fileReads() != 0 {
+		t.Fatalf("preview under valid link: %+v, %v, reads=%d", res, err, r.fileReads())
+	}
+	if _, err := os.Stat(filepath.Join(target, "new")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("dry run created destination: %v", err)
+	}
+}
+
+// An os.Stat error other than nonexistence (such as a regular file used as a parent of Dir) must fail instead of
+// treating Dir as a pristine new directory.
+func TestPullDryRunPropagatesStatErrors(t *testing.T) {
+	r := setup(t)
+	r.put(t, "/a.md", "a", "text/markdown")
+	blocker := filepath.Join(t.TempDir(), "blocker")
+	if err := os.WriteFile(blocker, []byte("file"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, target := range []string{filepath.Join(blocker, "out"), blocker} {
+		if _, err := Run(r.ctx, r.c, Options{Space: "s", Dir: target, DryRun: true}); err == nil {
+			t.Fatalf("dry run with Dir=%q succeeded, want error", target)
+		}
+	}
+	if r.fileReads() != 0 {
+		t.Fatalf("dry run downloaded %d files", r.fileReads())
 	}
 }

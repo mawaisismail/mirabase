@@ -4,8 +4,8 @@
 [Comparisons and migration steps](https://mirabase.io/compare) · [Use cases](https://mirabase.io/use-cases)
 
 Migrate from Mem0, Zep, Graphiti, Letta, Hindsight, MemOS, LangGraph, LangMem, Supermemory, Cognee, ChatGPT,
-Claude, or Markdown folders and Obsidian vaults to Mirabase with one command: your memories, conversations and
-documents, with their owners, ids and times.
+Claude, Open WebUI, or Markdown folders and Obsidian vaults to Mirabase with one command: your memories,
+conversations and documents, with their owners, ids and times.
 
 [Mirabase](https://mirabase.io) gives your agents precise context. It is the Agentic Dropbox: files in, context out.
 Agents and people share one Space of versioned files, searchable knowledge and long-term memory. Search results, answers
@@ -34,7 +34,8 @@ self-hosted engine, also set `MIRABASE_API_URL` (or pass `--api-url`). Name the 
 
 Import reads files you already have. It never contacts the other service and needs none of its credentials.
 `pull mem0` is a separate, read-only command that uses your own Mem0 key from `MEM0_API_KEY` to save the full list
-to a file first.
+to a file first. `pull openwebui` does the same for
+[the memories and knowledge files of an Open WebUI account](#save-memories-and-knowledge-files-from-open-webui).
 
 | Source | How to get your data out | What Mirabase keeps |
 | --- | --- | --- |
@@ -50,14 +51,39 @@ to a file first.
 | Cognee | The folder its migration export writes (Open Memory Protocol or COGX) | Memories, episodes as conversations, current facts, documents |
 | ChatGPT | Settings, Data controls, Export data: the `.zip`, its folder, or `conversations.json`; a pasted list of saved memories as a `.txt` file ([below](#migrate-from-chatgpt-to-mirabase)) | Every conversation on the branch you last saw, with its dates; custom instructions as preferences |
 | Claude | Settings, Privacy, Export data: the `.zip`, its folder, or its JSON files ([below](#migrate-from-claude-to-mirabase)) | Every conversation on its newest branch, attachments' text, project documents and instructions, memory |
+| Open WebUI | Settings, Data Controls, Export Chats: the `.json` file ([below](#migrate-from-open-webui-to-mirabase)) | Every chat on the branch being shown, under its user, with its dates and tags; attachments' text when the file holds it |
 | Markdown folder or Obsidian vault | Pass the folder directly: `npx @mirabase/migrate markdown ~/Notes/MyVault` (`obsidian` also works, or omit the source for auto-detection). If a folder holds both `.obsidian/` and another product's export (such as a Letta memory folder opened in Obsidian), name that source explicitly (`letta`, `chatgpt`, `claude`). | Every `.md` and `.txt` note as a versioned file under `/imports/<folder>/`, with front matter preserved; hidden folders (`.obsidian/`, `.trash/`) are skipped |
 | Claude Code | The project folder (`./my-project`, with its `CLAUDE.md`, `CLAUDE.local.md` and `.claude/rules/`) and its auto-memory folder, `~/.claude/projects/<project>/memory` ([below](#migrate-from-claude-code-to-mirabase)) | Each of those Markdown files as a file, unchanged, under `/imports/claude-code/<project>/`; settings, credentials and session transcripts are never read |
 | All coding agents on this computer | Nothing to export: `npx @mirabase/migrate agents` ([below](#import-what-the-agents-on-your-computer-remember)) | One memory for each statement, equal ones once; longer texts as files |
 | Anything else | JSON Lines in the [generic format](#any-other-system) | Memories, conversations and documents |
 
-ChatGPT and Claude exports are read by their structure: a record of a shape the reader does not know is counted under
-Left out in the plan, never guessed. Account files (`user.json`, `users.json`, `login_history.json` and the like) are
+ChatGPT, Claude and Open WebUI exports are read by their structure: a record of a shape the reader does not know is
+counted under Left out in the plan, never guessed. Account files (`user.json`, `users.json`, `login_history.json` and the like) are
 never opened.
+
+### Save memories and knowledge files from Open WebUI
+
+Open WebUI has no export for memories or knowledge bases. `pull openwebui` saves them from your own instance to a new
+folder. It only reads. Create an API key in Open WebUI (an administrator may have to turn API keys on
+first) and give it in `OPENWEBUI_API_KEY`:
+
+```sh
+OPENWEBUI_API_KEY=… npx @mirabase/migrate pull openwebui --source-url http://localhost:3000 --out openwebui
+```
+
+| In the folder | What it holds |
+| --- | --- |
+| `openwebui.json` | The Open WebUI version, and each knowledge base and file with its id, dates and saved path |
+| `memories.json` | Your memories with their ids and dates, except those kept in a chat folder |
+| `files/<knowledge base>/` | Each file as it was uploaded |
+| `text/<knowledge base>/` | The text Open WebUI holds for a file, when it differs from the file: the text of a PDF, or a note edited in Open WebUI |
+
+Only the knowledge bases you made are saved; those of other people that your account can open are counted and left
+out, and so are knowledge bases kept in another system. When memories are turned off, that is said and the files are
+still saved. The folder appears only when everything was read. The key is sent to `--source-url` only, and never
+printed or saved. Tested with Open WebUI 0.14.3 and 0.6.15.
+
+The folder is yours to keep or search. `mirabase-migrate` does not import it yet.
 
 ## Where things go
 
@@ -84,7 +110,7 @@ Entry's `occurred_at`.
 
 | Key | Value |
 | --- | --- |
-| `imported_from` | The source: `mem0`, `zep`, `graphiti`, `letta`, `hindsight`, `chatgpt`, `claude`, `claude-code`, `langgraph`, `memos`, `supermemory`, `cognee`, `markdown`, `agents`, `generic` |
+| `imported_from` | The source: `mem0`, `zep`, `graphiti`, `letta`, `hindsight`, `chatgpt`, `claude`, `claude-code`, `openwebui`, `langgraph`, `memos`, `supermemory`, `cognee`, `markdown`, `agents`, `generic` |
 | `source_id` | The item's id in the source |
 | `source_owner` | The user, agent, bank or group it was filed under |
 | `source_agent`, `source_app`, `source_session` | The agent, app and session or run it belonged to |
@@ -196,6 +222,7 @@ mirabase-migrate [<source>] <path>... [--apply | --dry-run] [--yes]
     [--state <file>] [--api-url <url>] [--no-redact-secrets] [--no-provenance] [--no-verify]
     [--include-history] [--facts] [--bank <id>] [--owner-from-tag <prefix>] [--show <n>] [--json] [-v | --version]
 mirabase-migrate pull mem0 --out <file.jsonl> [--source-url <url>]
+mirabase-migrate pull openwebui --out <folder> --source-url <url>
 mirabase-migrate undo --state <file> [--apply]
 mirabase-migrate agents [--text] [--count] [--json] [--decisions <file.json>] [--space <id>] [--apply] [--api-url <url>]
 mirabase-migrate agents undo [--space <id>] [--apply] [--json] [--api-url <url>]
@@ -481,6 +508,30 @@ npx @mirabase/migrate ~/Downloads/<export>.zip
 npx @mirabase/migrate claude ./claude-export     # the unzipped folder
 ```
 
+### Migrate from Open WebUI to Mirabase
+
+In Open WebUI, open Settings, Data Controls, choose Export Chats, and pass the `.json` file it saves. The JSON file of
+one chat works too.
+
+```sh
+npx @mirabase/migrate chat-export.json
+npx @mirabase/migrate openwebui nora.json omar.json --space-per-user     # the exports of two accounts
+```
+
+Each chat becomes one conversation, `openwebui-<chat id>`, filed under the user id the export names, with its title,
+tags and message times. It holds the branch being shown and only what the user and the model wrote. The plan counts
+what is left out: other branches (an answer that was generated again, an edited prompt), reasoning, tool calls, code
+runs and system prompts.
+
+| Attachments | Written as |
+| --- | --- |
+| The export holds the extracted text (seen with Open WebUI 0.6.15) | One text Entry for each attachment |
+| The export holds only the file's name and id (seen with Open WebUI 0.14.3) | Nothing: counted under Left out |
+
+Older exports, where each entry of the list is the chat itself, are read as well. They name no user, so pass
+`--owner <id>` to file them under one. The reader was tested with the exports of Open WebUI 0.14.3 and 0.6.15. Memories
+and knowledge bases are not part of a chat export, and Open WebUI's database file is not read.
+
 ### Migrate from Claude Code to Mirabase
 
 What you already wrote down for Claude Code, in `CLAUDE.md` files and in auto memory, becomes files in a Space that
@@ -574,9 +625,9 @@ const state = StateLog.open("thread.json.mirabase-import.state", {
 await applyPlan(new Mirabase({ maxRetries: 5 }), plan, { state, verify: true });
 ```
 
-`detectSource`, `planInputs`, a planner per source (`planMem0`, `planZep`, …), `applyPlan`, `undoImport` and
-`pullMem0` are exported. `agents` holds the parts of the import from this computer: `scan`, `review`, `settle`,
-`toPlan`, `runImport`, `undoLast` and `findSpace`.
+`detectSource`, `planInputs`, a planner per source (`planMem0`, `planZep`, …), `applyPlan`, `undoImport`,
+`pullMem0` and `pullOpenwebui` are exported. `agents` holds the parts of the import from this computer: `scan`,
+`review`, `settle`, `toPlan`, `runImport`, `undoLast` and `findSpace`.
 
 ## From this checkout
 
@@ -588,3 +639,4 @@ pnpm --dir integrations --filter @mirabase/migrate test
 
 Every source has fixtures in its export's shape, filled with made-up data so no personal data is in the repository.
 The tests run `--apply`, re-runs, rate limits, undo and `pull mem0` against a local API.
+`pull openwebui` is tested against the answers of Open WebUI 0.14.3 and 0.6.15.

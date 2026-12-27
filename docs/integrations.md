@@ -58,7 +58,7 @@ pip install mirabase-crewai
 Two more tools are in the same folder. `@mirabase/mcp` adds Mirabase to the agent hosts on a machine. See [All clients on this machine](mcp.md#all-clients-on-this-machine).
 
 `@mirabase/migrate` moves memories, conversations and documents into Mirabase from Mem0, Zep, Graphiti, Letta,
-Hindsight, MemOS, LangGraph and LangMem stores, Supermemory, Cognee, and ChatGPT or Claude exports, and from any other
+Hindsight, MemOS, LangGraph and LangMem stores, Supermemory, Cognee, and ChatGPT, Claude or Open WebUI exports, and from any other
 system through a documented JSON Lines format. It reads JSON and JSON Lines files, folders and ZIP archives on your
 disk and never contacts the other service. With Node.js 22 or newer, `npx @mirabase/migrate <source> <export>` prints
 the plan without sending any data; `--apply` imports it. The command keeps a log of what it wrote, so running it again

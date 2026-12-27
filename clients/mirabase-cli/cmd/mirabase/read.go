@@ -212,26 +212,42 @@ func cmdCat(ctx context.Context, args []string) error {
 	return runCat(ctx, c, os.Stdout, os.Stderr, o)
 }
 
-const pullUsage = "Usage: mirabase pull <dir> --space s [--path /sub] [--text] [--force] [--jobs N] [--json]"
+const pullUsage = "Usage: mirabase pull <dir> --space s [--path /sub] [--text] [--force] [--dry-run] [--jobs N] [--json]"
 
 const keptStatus = "kept (modified locally)"
+
+const dryRunTextNote = "With --text, files without a text version are only found during the real run and may be skipped then."
+
+type pullFlags struct {
+	space, path         string
+	text, force, dryRun bool
+	jobs                int
+	asJSON              bool
+}
+
+func newPullFlagSet(o *pullFlags) *flag.FlagSet {
+	fs := flag.NewFlagSet("pull", flag.ExitOnError)
+	fs.StringVar(&o.space, "space", envDefault("MIRABASE_SPACE"), spaceHelp)
+	fs.StringVar(&o.path, "path", "/", "directory (or file) of the Space to download; its content lands directly in <dir>")
+	fs.BoolVar(&o.text, "text", false, "download each file's text instead of its bytes; a file that is not text is saved as <name>.txt")
+	fs.BoolVar(&o.force, "force", false, "overwrite files that were modified in <dir> with the server's versions")
+	fs.BoolVar(&o.dryRun, "dry-run", false, "list the files that would be downloaded and write nothing")
+	fs.IntVar(&o.jobs, "jobs", pull.DefaultJobs, fmt.Sprintf("files downloaded at once, 1 to %d", pull.MaxJobs))
+	fs.BoolVar(&o.asJSON, "json", false, "print the summary as one JSON object, with the path of every kept file (and every file to download on --dry-run)")
+	setUsage(fs, pullUsage+"\n\nDownload main, or one directory of it, into <dir>. No branch is created and nothing is uploaded; a read-only\nkey is enough. Running it again downloads only what changed on the server or was deleted in <dir>;\n"+pull.ManifestName+" in <dir> records what was downloaded. A file you modified in <dir> is not overwritten: it is\nreported as "+keptStatus+" until you pass --force. Files removed on the server are left in <dir>.\nA .git folder or file of the Space is not downloaded. With --dry-run, list what would be downloaded without\nwriting anything.\nTo edit and upload, use mirabase sync in another directory. Example:\n  mirabase pull ./notes --space default --path /notes")
+	return fs
+}
 
 func cmdPull(ctx context.Context, args []string) (int, error) { return runPull(ctx, os.Stdout, args) }
 
 func runPull(ctx context.Context, w io.Writer, args []string) (int, error) {
-	fs := flag.NewFlagSet("pull", flag.ExitOnError)
-	space := fs.String("space", envDefault("MIRABASE_SPACE"), spaceHelp)
-	path := fs.String("path", "/", "directory (or file) of the Space to download; its content lands directly in <dir>")
-	text := fs.Bool("text", false, "download each file's text instead of its bytes; a file that is not text is saved as <name>.txt")
-	force := fs.Bool("force", false, "overwrite files that were modified in <dir> with the server's versions")
-	jobs := fs.Int("jobs", pull.DefaultJobs, fmt.Sprintf("files downloaded at once, 1 to %d", pull.MaxJobs))
-	asJSON := fs.Bool("json", false, "print the summary as one JSON object, with the path of every file that was kept")
-	setUsage(fs, pullUsage+"\n\nDownload main, or one directory of it, into <dir>. No branch is created and nothing is uploaded; a read-only\nkey is enough. Running it again downloads only what changed on the server or was deleted in <dir>;\n"+pull.ManifestName+" in <dir> records what was downloaded. A file you modified in <dir> is not overwritten: it is\nreported as "+keptStatus+" until you pass --force. Files removed on the server are left in <dir>.\nA .git folder or file of the Space is not downloaded.\nTo edit and upload, use mirabase sync in another directory. Example:\n  mirabase pull ./notes --space default --path /notes")
+	var o pullFlags
+	fs := newPullFlagSet(&o)
 	pos := parseFlags(fs, args)
-	if len(pos) != 1 || *space == "" {
+	if len(pos) != 1 || o.space == "" {
 		return 2, errors.New(pullUsage + "\n<dir> and --space (or MIRABASE_SPACE) are required")
 	}
-	if *jobs < 1 || *jobs > pull.MaxJobs {
+	if o.jobs < 1 || o.jobs > pull.MaxJobs {
 		return 2, fmt.Errorf("--jobs must be between 1 and %d", pull.MaxJobs)
 	}
 	dir := pos[0]
@@ -242,12 +258,12 @@ func runPull(ctx context.Context, w io.Writer, args []string) (int, error) {
 	if err != nil {
 		return 1, err
 	}
-	from := pull.CleanPath(*path)
-	res, err := pull.Run(ctx, c, pull.Options{Space: *space, Path: from, Dir: dir, Text: *text, Force: *force, Jobs: *jobs, Log: logx.Printf})
+	from := pull.CleanPath(o.path)
+	res, err := pull.Run(ctx, c, pull.Options{Space: o.space, Path: from, Dir: dir, Text: o.text, Force: o.force, DryRun: o.dryRun, Jobs: o.jobs, Log: logx.Printf})
 	if err != nil && res.Downloaded+res.Unchanged+res.Failed+res.Skipped+len(res.Kept) == 0 {
-		return 1, readError(err, *space, from)
+		return 1, readError(err, o.space, from)
 	}
-	if *asJSON {
+	if o.asJSON {
 		type keptFile struct {
 			Path   string `json:"path"`
 			Status string `json:"status"`
@@ -256,26 +272,65 @@ func runPull(ctx context.Context, w io.Writer, args []string) (int, error) {
 		for _, p := range res.Kept {
 			kept = append(kept, keptFile{p, keptStatus})
 		}
+		var files *[]string
+		var note string
+		if o.dryRun {
+			list := make([]string, len(res.WouldDownload))
+			copy(list, res.WouldDownload)
+			files = &list
+			if o.text {
+				note = dryRunTextNote
+			}
+		}
 		enc := json.NewEncoder(w)
 		enc.SetEscapeHTML(false)
 		enc.Encode(struct {
 			Space      string     `json:"space"`
 			Path       string     `json:"path"`
 			Dir        string     `json:"dir"`
+			DryRun     bool       `json:"dry_run,omitempty"`
 			Downloaded int        `json:"downloaded"`
 			Unchanged  int        `json:"unchanged"`
 			Kept       []keptFile `json:"kept"`
 			Failed     int        `json:"failed"`
 			Skipped    int        `json:"skipped"`
 			Gone       int        `json:"gone"`
-		}{*space, from, dir, res.Downloaded, res.Unchanged, kept, res.Failed, res.Skipped, res.Gone})
+			Files      *[]string  `json:"files,omitempty"`
+			Note       string     `json:"note,omitempty"`
+		}{
+			Space:      o.space,
+			Path:       from,
+			Dir:        dir,
+			DryRun:     o.dryRun,
+			Downloaded: res.Downloaded,
+			Unchanged:  res.Unchanged,
+			Kept:       kept,
+			Failed:     res.Failed,
+			Skipped:    res.Skipped,
+			Gone:       res.Gone,
+			Files:      files,
+			Note:       note,
+		})
 	} else {
-		summary := fmt.Sprintf("%s of Space %s -> %s: %d downloaded, %d unchanged, %d %s, %d failed", from, *space, dir,
-			res.Downloaded, res.Unchanged, len(res.Kept), keptStatus, res.Failed)
+		action := "downloaded"
+		if o.dryRun {
+			action = "to download"
+			for _, p := range res.WouldDownload {
+				fmt.Fprintf(w, "would download %s\n", pathkey.Display(p))
+			}
+		}
+		summary := fmt.Sprintf("%s of Space %s -> %s: %d %s, %d unchanged, %d %s, %d failed", from, o.space, dir,
+			res.Downloaded, action, res.Unchanged, len(res.Kept), keptStatus, res.Failed)
 		if res.Skipped > 0 {
 			summary += fmt.Sprintf(", %d skipped", res.Skipped)
 		}
+		if o.dryRun {
+			summary += " (dry run; nothing was written)"
+		}
 		fmt.Fprintln(w, summary)
+		if o.dryRun && o.text {
+			fmt.Fprintln(w, dryRunTextNote)
+		}
 	}
 	if res.Gone > 0 {
 		logx.Printf("%d files pulled earlier are no longer on the server; they were left in %s", res.Gone, dir)
@@ -284,6 +339,9 @@ func runPull(ctx context.Context, w io.Writer, args []string) (int, error) {
 		return 1, err
 	}
 	if res.Failed > 0 {
+		if o.dryRun {
+			return 1, fmt.Errorf("%d files could not be downloaded; the reasons are above", res.Failed)
+		}
 		return 1, fmt.Errorf("%d files were not downloaded; the reasons are above. Run the same command again to retry only those", res.Failed)
 	}
 	return 0, nil

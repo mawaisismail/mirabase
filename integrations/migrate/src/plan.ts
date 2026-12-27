@@ -14,6 +14,7 @@ export type Source =
   | "chatgpt"
   | "claude"
   | "claude-code"
+  | "openwebui"
   | "langgraph"
   | "memos"
   | "supermemory"

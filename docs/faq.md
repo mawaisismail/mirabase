@@ -101,7 +101,7 @@ In TypeScript: the Vercel AI SDK, LangChain.js, LangGraph.js, the OpenAI Agents 
 
 ### Can I move from Mem0, Zep, Letta, Hindsight or another memory system?
 
-Yes: one command, for Mem0, Zep, Graphiti, Letta, Hindsight, MemOS, LangGraph stores, Supermemory, Cognee and ChatGPT or Claude exports, and for anything else in a documented JSON Lines format. [`@mirabase/migrate`](../integrations/migrate/README.md) reads the export on your disk, never contacts the other service, detects its format, prints what it will write, and imports it when you pass `--apply`. Running it again adds only what is new and corrects memories edited in the source (rows that carry an id). `npx @mirabase/migrate agents` opens a page on your computer that imports what your coding agents remember, such as Claude Code, Codex and Cursor.
+Yes: one command, for Mem0, Zep, Graphiti, Letta, Hindsight, MemOS, LangGraph stores, Supermemory, Cognee and ChatGPT, Claude or Open WebUI exports, and for anything else in a documented JSON Lines format. [`@mirabase/migrate`](../integrations/migrate/README.md) reads the export on your disk, never contacts the other service, detects its format, prints what it will write, and imports it when you pass `--apply`. Running it again adds only what is new and corrects memories edited in the source (rows that carry an id). `npx @mirabase/migrate agents` opens a page on your computer that imports what your coding agents remember, such as Claude Code, Codex and Cursor.
 
 ### Which file types can agents store?
 

@@ -60,7 +60,7 @@ The terms used in the API, the SDKs, MCP and these docs. API names are in `code`
 | Stand-in model | `./scripts/setup-models.sh --provider stand-in`. It is the starter's idle stand-in for a chat model (`examples/stub-model`), for demos, examples and tests. It isn't a language model, so don't use it with your own files. See [Stub model](../examples/stub-model/README.md). |
 | Starter | The `compose.quickstart.yml` deployment: it runs the engine, PostgreSQL and a small local embedding model for trying Mirabase and development; it is not for real data. See [Self-hosting](self-hosting.md#starter). |
 | Tenant | One account's isolated data in an installation. The database enforces the isolation. |
-| Tier | How hard a context request searches: `fast` (lexical search only, no embedding or reranking model), `standard` (the default: lexical and dense search with reranking) or `deep` (as `standard`, over twice as many candidates). |
+| Tier | How hard a context request searches: `fast` (lexical search only, no embedding or reranking model), `standard` (the default: lexical and dense search with reranking) or `deep` (as `standard`, with twice as many candidates). |
 | Tokens | Units of model text. Context packs and memory files are sized in tokens. |
 | Toolset | A named group of MCP tools (`core`, `history`, `memory`, `ingest`, `answer`, `knowledge`). `/mcp?toolsets=` lists only the ones named. See [MCP](mcp.md#toolsets). |
 | Trash | Where deleted files go. They can be restored until they are purged: `GET /v2/entries?trashed=true` lists the trash, `POST /v2/entries/{entry_id}/restore` brings an item back at its path. |

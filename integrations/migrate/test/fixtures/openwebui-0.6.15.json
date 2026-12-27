@@ -1,0 +1,437 @@
+[
+  {
+    "id": "6b35a6eb-4a44-4e17-8005-90b929c76c8c",
+    "user_id": "008760ee-1da3-4111-88dc-aa0a5c83b918",
+    "title": "Packing list",
+    "chat": {
+      "id": "",
+      "title": "Packing list",
+      "models": [
+        "stand-in"
+      ],
+      "params": {},
+      "history": {
+        "messages": {
+          "8b8117a6-011e-4f02-8b8b-0228839ef3a4": {
+            "id": "8b8117a6-011e-4f02-8b8b-0228839ef3a4",
+            "parentId": null,
+            "childrenIds": [
+              "0bb57819-802e-472a-bd43-4b1097b7f431"
+            ],
+            "role": "user",
+            "content": "What is missing from my packing list?",
+            "files": [
+              {
+                "type": "file",
+                "file": {
+                  "id": "90271b48-a7e4-422c-88f8-83e6d53afb88",
+                  "user_id": "008760ee-1da3-4111-88dc-aa0a5c83b918",
+                  "hash": "7c7d58e991299fc6692ceb6239160c4a7c2f00d6a7550f279b739ebd42a967bc",
+                  "filename": "packing-list.txt",
+                  "data": {
+                    "content": "Tent\nStove\nSleeping bag\n"
+                  },
+                  "meta": {
+                    "name": "packing-list.txt",
+                    "content_type": "text/plain",
+                    "size": 24,
+                    "data": {},
+                    "collection_name": "file-90271b48-a7e4-422c-88f8-83e6d53afb88"
+                  },
+                  "created_at": 1798379941,
+                  "updated_at": 1798379941
+                },
+                "id": "90271b48-a7e4-422c-88f8-83e6d53afb88",
+                "url": "/api/v1/files/90271b48-a7e4-422c-88f8-83e6d53afb88",
+                "name": "packing-list.txt",
+                "collection_name": "file-90271b48-a7e4-422c-88f8-83e6d53afb88",
+                "status": "uploaded",
+                "size": 24,
+                "error": "",
+                "itemId": "a0efefd7-95ea-44d2-ab27-b05c6ce15a4a"
+              }
+            ],
+            "timestamp": 1798379947,
+            "models": [
+              "stand-in"
+            ]
+          },
+          "0bb57819-802e-472a-bd43-4b1097b7f431": {
+            "parentId": "8b8117a6-011e-4f02-8b8b-0228839ef3a4",
+            "id": "0bb57819-802e-472a-bd43-4b1097b7f431",
+            "childrenIds": [],
+            "role": "assistant",
+            "content": "Your list has a tent and a stove. Add a torch.",
+            "model": "stand-in",
+            "modelName": "stand-in",
+            "modelIdx": 0,
+            "timestamp": 1798379947,
+            "sources": [
+              {
+                "source": {
+                  "type": "file",
+                  "file": {
+                    "id": "90271b48-a7e4-422c-88f8-83e6d53afb88",
+                    "user_id": "008760ee-1da3-4111-88dc-aa0a5c83b918",
+                    "hash": "7c7d58e991299fc6692ceb6239160c4a7c2f00d6a7550f279b739ebd42a967bc",
+                    "filename": "packing-list.txt",
+                    "data": {
+                      "content": "Tent\nStove\nSleeping bag\n"
+                    },
+                    "meta": {
+                      "name": "packing-list.txt",
+                      "content_type": "text/plain",
+                      "size": 24,
+                      "data": {},
+                      "collection_name": "file-90271b48-a7e4-422c-88f8-83e6d53afb88"
+                    },
+                    "created_at": 1798379941,
+                    "updated_at": 1798379941
+                  },
+                  "id": "90271b48-a7e4-422c-88f8-83e6d53afb88",
+                  "url": "/api/v1/files/90271b48-a7e4-422c-88f8-83e6d53afb88",
+                  "name": "packing-list.txt",
+                  "collection_name": "file-90271b48-a7e4-422c-88f8-83e6d53afb88",
+                  "status": "uploaded",
+                  "size": 24,
+                  "error": "",
+                  "itemId": "a0efefd7-95ea-44d2-ab27-b05c6ce15a4a"
+                },
+                "document": [
+                  "Tent\nStove\nSleeping bag"
+                ],
+                "metadata": [
+                  {
+                    "created_by": "008760ee-1da3-4111-88dc-aa0a5c83b918",
+                    "embedding_config": "{\"engine\": \"\", \"model\": \"sentence-transformers/all-MiniLM-L6-v2\"}",
+                    "file_id": "90271b48-a7e4-422c-88f8-83e6d53afb88",
+                    "hash": "7c7d58e991299fc6692ceb6239160c4a7c2f00d6a7550f279b739ebd42a967bc",
+                    "name": "packing-list.txt",
+                    "source": "packing-list.txt",
+                    "start_index": 0
+                  }
+                ],
+                "distances": [
+                  0.6315489937010849
+                ]
+              }
+            ],
+            "done": true,
+            "followUps": []
+          }
+        },
+        "currentId": "0bb57819-802e-472a-bd43-4b1097b7f431"
+      },
+      "messages": [
+        {
+          "id": "8b8117a6-011e-4f02-8b8b-0228839ef3a4",
+          "parentId": null,
+          "childrenIds": [
+            "0bb57819-802e-472a-bd43-4b1097b7f431"
+          ],
+          "role": "user",
+          "content": "What is missing from my packing list?",
+          "files": [
+            {
+              "type": "file",
+              "file": {
+                "id": "90271b48-a7e4-422c-88f8-83e6d53afb88",
+                "user_id": "008760ee-1da3-4111-88dc-aa0a5c83b918",
+                "hash": "7c7d58e991299fc6692ceb6239160c4a7c2f00d6a7550f279b739ebd42a967bc",
+                "filename": "packing-list.txt",
+                "data": {
+                  "content": "Tent\nStove\nSleeping bag\n"
+                },
+                "meta": {
+                  "name": "packing-list.txt",
+                  "content_type": "text/plain",
+                  "size": 24,
+                  "data": {},
+                  "collection_name": "file-90271b48-a7e4-422c-88f8-83e6d53afb88"
+                },
+                "created_at": 1798379941,
+                "updated_at": 1798379941
+              },
+              "id": "90271b48-a7e4-422c-88f8-83e6d53afb88",
+              "url": "/api/v1/files/90271b48-a7e4-422c-88f8-83e6d53afb88",
+              "name": "packing-list.txt",
+              "collection_name": "file-90271b48-a7e4-422c-88f8-83e6d53afb88",
+              "status": "uploaded",
+              "size": 24,
+              "error": "",
+              "itemId": "a0efefd7-95ea-44d2-ab27-b05c6ce15a4a"
+            }
+          ],
+          "timestamp": 1798379947,
+          "models": [
+            "stand-in"
+          ]
+        },
+        {
+          "parentId": "8b8117a6-011e-4f02-8b8b-0228839ef3a4",
+          "id": "0bb57819-802e-472a-bd43-4b1097b7f431",
+          "childrenIds": [],
+          "role": "assistant",
+          "content": "Your list has a tent and a stove. Add a torch.",
+          "model": "stand-in",
+          "modelName": "stand-in",
+          "modelIdx": 0,
+          "timestamp": 1798379947,
+          "sources": [
+            {
+              "source": {
+                "type": "file",
+                "file": {
+                  "id": "90271b48-a7e4-422c-88f8-83e6d53afb88",
+                  "user_id": "008760ee-1da3-4111-88dc-aa0a5c83b918",
+                  "hash": "7c7d58e991299fc6692ceb6239160c4a7c2f00d6a7550f279b739ebd42a967bc",
+                  "filename": "packing-list.txt",
+                  "data": {
+                    "content": "Tent\nStove\nSleeping bag\n"
+                  },
+                  "meta": {
+                    "name": "packing-list.txt",
+                    "content_type": "text/plain",
+                    "size": 24,
+                    "data": {},
+                    "collection_name": "file-90271b48-a7e4-422c-88f8-83e6d53afb88"
+                  },
+                  "created_at": 1798379941,
+                  "updated_at": 1798379941
+                },
+                "id": "90271b48-a7e4-422c-88f8-83e6d53afb88",
+                "url": "/api/v1/files/90271b48-a7e4-422c-88f8-83e6d53afb88",
+                "name": "packing-list.txt",
+                "collection_name": "file-90271b48-a7e4-422c-88f8-83e6d53afb88",
+                "status": "uploaded",
+                "size": 24,
+                "error": "",
+                "itemId": "a0efefd7-95ea-44d2-ab27-b05c6ce15a4a"
+              },
+              "document": [
+                "Tent\nStove\nSleeping bag"
+              ],
+              "metadata": [
+                {
+                  "created_by": "008760ee-1da3-4111-88dc-aa0a5c83b918",
+                  "embedding_config": "{\"engine\": \"\", \"model\": \"sentence-transformers/all-MiniLM-L6-v2\"}",
+                  "file_id": "90271b48-a7e4-422c-88f8-83e6d53afb88",
+                  "hash": "7c7d58e991299fc6692ceb6239160c4a7c2f00d6a7550f279b739ebd42a967bc",
+                  "name": "packing-list.txt",
+                  "source": "packing-list.txt",
+                  "start_index": 0
+                }
+              ],
+              "distances": [
+                0.6315489937010849
+              ]
+            }
+          ],
+          "done": true,
+          "followUps": []
+        }
+      ],
+      "tags": [],
+      "timestamp": 1798379947970,
+      "files": [
+        {
+          "type": "file",
+          "file": {
+            "id": "90271b48-a7e4-422c-88f8-83e6d53afb88",
+            "user_id": "008760ee-1da3-4111-88dc-aa0a5c83b918",
+            "hash": "7c7d58e991299fc6692ceb6239160c4a7c2f00d6a7550f279b739ebd42a967bc",
+            "filename": "packing-list.txt",
+            "data": {
+              "content": "Tent\nStove\nSleeping bag\n"
+            },
+            "meta": {
+              "name": "packing-list.txt",
+              "content_type": "text/plain",
+              "size": 24,
+              "data": {},
+              "collection_name": "file-90271b48-a7e4-422c-88f8-83e6d53afb88"
+            },
+            "created_at": 1798379941,
+            "updated_at": 1798379941
+          },
+          "id": "90271b48-a7e4-422c-88f8-83e6d53afb88",
+          "url": "/api/v1/files/90271b48-a7e4-422c-88f8-83e6d53afb88",
+          "name": "packing-list.txt",
+          "collection_name": "file-90271b48-a7e4-422c-88f8-83e6d53afb88",
+          "status": "uploaded",
+          "size": 24,
+          "error": "",
+          "itemId": "a0efefd7-95ea-44d2-ab27-b05c6ce15a4a"
+        }
+      ]
+    },
+    "updated_at": 1798379948,
+    "created_at": 1798379947,
+    "share_id": null,
+    "archived": false,
+    "pinned": false,
+    "meta": {
+      "tags": [
+        "travel"
+      ]
+    },
+    "folder_id": null
+  },
+  {
+    "id": "74c4f4e3-075b-4747-857d-d35d43cfc11a",
+    "user_id": "008760ee-1da3-4111-88dc-aa0a5c83b918",
+    "title": "Kitchen tiles",
+    "chat": {
+      "id": "",
+      "title": "Kitchen tiles",
+      "models": [
+        "stand-in"
+      ],
+      "params": {},
+      "history": {
+        "messages": {
+          "858e42c6-2005-450b-946f-fab4e58ad72c": {
+            "id": "858e42c6-2005-450b-946f-fab4e58ad72c",
+            "parentId": null,
+            "childrenIds": [
+              "4579a01a-ee37-40aa-9f8b-def6bcf9ac91",
+              "b430978f-1440-4582-86fe-f301cf1c5687"
+            ],
+            "role": "user",
+            "content": "Which tiles for a small kitchen?",
+            "timestamp": 1798379930,
+            "models": [
+              "stand-in"
+            ]
+          },
+          "4579a01a-ee37-40aa-9f8b-def6bcf9ac91": {
+            "parentId": "858e42c6-2005-450b-946f-fab4e58ad72c",
+            "id": "4579a01a-ee37-40aa-9f8b-def6bcf9ac91",
+            "childrenIds": [],
+            "role": "assistant",
+            "content": "Large matt porcelain tiles.",
+            "model": "stand-in",
+            "modelName": "stand-in",
+            "modelIdx": 0,
+            "timestamp": 1798379930,
+            "done": true,
+            "followUps": []
+          },
+          "b430978f-1440-4582-86fe-f301cf1c5687": {
+            "parentId": "858e42c6-2005-450b-946f-fab4e58ad72c",
+            "id": "b430978f-1440-4582-86fe-f301cf1c5687",
+            "childrenIds": [
+              "4c66db35-0c2a-46f3-9fd7-7a86c6b5bbf8"
+            ],
+            "role": "assistant",
+            "content": "Small hexagon tiles.",
+            "model": "stand-in",
+            "modelName": "stand-in",
+            "modelIdx": 0,
+            "timestamp": 1798379933,
+            "done": true,
+            "followUps": []
+          },
+          "4c66db35-0c2a-46f3-9fd7-7a86c6b5bbf8": {
+            "id": "4c66db35-0c2a-46f3-9fd7-7a86c6b5bbf8",
+            "parentId": "b430978f-1440-4582-86fe-f301cf1c5687",
+            "childrenIds": [
+              "289057dc-e69d-4f01-a149-ee25d8e5d25f"
+            ],
+            "role": "user",
+            "content": "And which grout?",
+            "timestamp": 1798379936,
+            "models": [
+              "stand-in"
+            ]
+          },
+          "289057dc-e69d-4f01-a149-ee25d8e5d25f": {
+            "parentId": "4c66db35-0c2a-46f3-9fd7-7a86c6b5bbf8",
+            "id": "289057dc-e69d-4f01-a149-ee25d8e5d25f",
+            "childrenIds": [],
+            "role": "assistant",
+            "content": "<details type=\"reasoning\" done=\"true\" duration=\"0\">\n<summary>Thought for 0 seconds</summary>\n> The user wants something easy to clean.\n</details>\nGrey epoxy grout, 2 mm joints.",
+            "model": "stand-in",
+            "modelName": "stand-in",
+            "modelIdx": 0,
+            "timestamp": 1798379936,
+            "done": true,
+            "followUps": []
+          }
+        },
+        "currentId": "289057dc-e69d-4f01-a149-ee25d8e5d25f"
+      },
+      "messages": [
+        {
+          "id": "858e42c6-2005-450b-946f-fab4e58ad72c",
+          "parentId": null,
+          "childrenIds": [
+            "4579a01a-ee37-40aa-9f8b-def6bcf9ac91",
+            "b430978f-1440-4582-86fe-f301cf1c5687"
+          ],
+          "role": "user",
+          "content": "Which tiles for a small kitchen?",
+          "timestamp": 1798379930,
+          "models": [
+            "stand-in"
+          ]
+        },
+        {
+          "parentId": "858e42c6-2005-450b-946f-fab4e58ad72c",
+          "id": "b430978f-1440-4582-86fe-f301cf1c5687",
+          "childrenIds": [
+            "4c66db35-0c2a-46f3-9fd7-7a86c6b5bbf8"
+          ],
+          "role": "assistant",
+          "content": "Small hexagon tiles.",
+          "model": "stand-in",
+          "modelName": "stand-in",
+          "modelIdx": 0,
+          "timestamp": 1798379933,
+          "done": true,
+          "followUps": []
+        },
+        {
+          "id": "4c66db35-0c2a-46f3-9fd7-7a86c6b5bbf8",
+          "parentId": "b430978f-1440-4582-86fe-f301cf1c5687",
+          "childrenIds": [
+            "289057dc-e69d-4f01-a149-ee25d8e5d25f"
+          ],
+          "role": "user",
+          "content": "And which grout?",
+          "timestamp": 1798379936,
+          "models": [
+            "stand-in"
+          ]
+        },
+        {
+          "parentId": "4c66db35-0c2a-46f3-9fd7-7a86c6b5bbf8",
+          "id": "289057dc-e69d-4f01-a149-ee25d8e5d25f",
+          "childrenIds": [],
+          "role": "assistant",
+          "content": "<details type=\"reasoning\" done=\"true\" duration=\"0\">\n<summary>Thought for 0 seconds</summary>\n> The user wants something easy to clean.\n</details>\nGrey epoxy grout, 2 mm joints.",
+          "model": "stand-in",
+          "modelName": "stand-in",
+          "modelIdx": 0,
+          "timestamp": 1798379936,
+          "done": true,
+          "followUps": []
+        }
+      ],
+      "tags": [],
+      "timestamp": 1798379930776,
+      "files": []
+    },
+    "updated_at": 1798379936,
+    "created_at": 1798379930,
+    "share_id": null,
+    "archived": false,
+    "pinned": false,
+    "meta": {
+      "tags": [
+        "home"
+      ]
+    },
+    "folder_id": null
+  }
+]

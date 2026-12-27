@@ -201,6 +201,7 @@ def test_loader_reads_each_file(server):
     docs = MirabaseLoader(mb, path="/notes").load()
     assert [(d.metadata["path"], d.page_content) for d in docs] == [("/notes/a.md", "text of /notes/a.md")]
     assert docs[0].metadata["version_id"] == "ver_a" and docs[0].metadata["media_type"] == "text/markdown"
+    assert "branch" not in docs[0].metadata and "snapshot" not in docs[0].metadata
 
 
 def test_loader_reads_one_named_file_without_listing_the_tree(server):
@@ -236,7 +237,7 @@ def test_loader_passes_branch_and_snapshot_to_the_tree_and_text_view(server):
         {"json": {"entry_id": "ent_a", "version_id": "ver_a", "view": "text", "text": "text"}},
     )
     docs = MirabaseLoader(mb, path="/notes", branch="review", snapshot="snp_1").load()
-    assert docs[0].metadata["branch"] == "review"
+    assert (docs[0].metadata["branch"], docs[0].metadata["snapshot"]) == ("review", "snp_1")
     tree = server.to("GET", "/v2/spaces/spc_default/tree")[0]
     view = server.to("GET", "/v2/spaces/spc_default/files")[0]
     for request in (tree, view):

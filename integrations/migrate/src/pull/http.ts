@@ -1,4 +1,4 @@
-/** JSON over HTTP for the pull commands: retries rate limits and server errors, and never puts a key in a message. */
+/** JSON and file contents over HTTP for the pull commands: retries rate limits and server errors, and never puts a key in a message. */
 
 export interface FetchDeps {
   readonly fetch: typeof fetch;
@@ -38,29 +38,40 @@ function retryAfter(response: Response, attempt: number): number {
   return Math.min(2 ** attempt, MAX_RETRY_AFTER_SECONDS);
 }
 
-export async function fetchJson(url: string, init: RequestInit, deps: FetchDeps): Promise<unknown> {
+/** Sends one request and reads its answer. A `read` that fails with anything but a PullError was cut off, so it is tried again. */
+async function send<T>(url: string, init: RequestInit, deps: FetchDeps, read: (response: Response, what: string) => Promise<T>): Promise<T> {
   const what = describe(url, init);
   for (let attempt = 0; ; attempt += 1) {
-    let response: Response;
     try {
-      response = await deps.fetch(url, init);
-    } catch {
+      const response = await deps.fetch(url, init);
+      if ((response.status === 429 || response.status >= 500) && attempt < MAX_RETRIES) {
+        await deps.sleep(retryAfter(response, attempt) * 1000);
+        continue;
+      }
+      if (!response.ok) {
+        const hint = response.status === 401 || response.status === 403 ? " Check the key." : "";
+        throw new PullError(`${what}: ${String(response.status)}.${hint}`, response.status);
+      }
+      return await read(response, what);
+    } catch (error) {
+      if (error instanceof PullError) throw error;
       if (attempt >= MAX_RETRIES) throw new PullError(`${what}: the service cannot be reached.`);
       await deps.sleep(Math.min(2 ** attempt, 30) * 1000);
-      continue;
     }
-    if ((response.status === 429 || response.status >= 500) && attempt < MAX_RETRIES) {
-      await deps.sleep(retryAfter(response, attempt) * 1000);
-      continue;
-    }
-    if (!response.ok) {
-      const hint = response.status === 401 || response.status === 403 ? " Check the key." : "";
-      throw new PullError(`${what}: ${String(response.status)}.${hint}`, response.status);
-    }
+  }
+}
+
+export async function fetchJson(url: string, init: RequestInit, deps: FetchDeps): Promise<unknown> {
+  return send(url, init, deps, async (response, what) => {
     try {
-      return await response.json();
+      return (await response.json()) as unknown;
     } catch {
       throw new PullError(`${what}: the response is not JSON.`);
     }
-  }
+  });
+}
+
+/** The bytes of a file, whatever they are. */
+export async function fetchBytes(url: string, init: RequestInit, deps: FetchDeps): Promise<Uint8Array> {
+  return send(url, init, deps, async (response) => new Uint8Array(await response.arrayBuffer()));
 }

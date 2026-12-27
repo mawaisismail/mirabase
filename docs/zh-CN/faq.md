@@ -1,6 +1,6 @@
 # 常见问题
 
-对最常被问到的问题的简短回答，每条都附有详细说明所在的页面。术语定义见[术语表](../glossary.md)。英文版见 [docs/faq.md](../faq.md)。
+对最常被问到的问题的简短回答，每条都附有详细说明所在的页面。术语定义见[术语表](glossary.md)。英文版见 [docs/faq.md](../faq.md)。
 
 <a id="what-mirabase-is"></a>
 ## Mirabase 是什么

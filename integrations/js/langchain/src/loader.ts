@@ -105,6 +105,7 @@ export class MirabaseLoader extends BaseDocumentLoader {
           ...(file.media_type === undefined ? {} : { media_type: file.media_type }),
           ...(file.modified_at === undefined ? {} : { modified_at: file.modified_at }),
           ...(branch === undefined ? {} : { branch }),
+          ...(snapshot === undefined ? {} : { snapshot }),
         },
       });
     }

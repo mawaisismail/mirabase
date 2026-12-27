@@ -274,6 +274,14 @@ describe("cutting files into statements", () => {
     ]);
   });
 
+  it("does not take a version, an address or an amount at the start of a line for a step", () => {
+    const texts = (text: string) => splitFile(text, "list").pieces.map((piece) => piece.text);
+    expect(texts("3.12 is the oldest Python we support.\n\n10.0.0.5 is the staging server.\n\n2.x is no longer supported.")).toEqual(["3.12 is the oldest Python we support.", "10.0.0.5 is the staging server.", "2.x is no longer supported."]);
+    expect(texts("The build needs\n2.5 GB of memory.")).toEqual(["The build needs\n2.5 GB of memory."]);
+    expect(texts("- Python is pinned to\n3.12 for every service")).toEqual(["Python is pinned to\n3.12 for every service"]);
+    expect(texts("1. Use pnpm.\n\nText.\n\n2.使用 pnpm")).toEqual(["Use pnpm.", "Text.", "使用 pnpm"]);
+  });
+
   it("passes over comments, rules and front matter, and keeps the line numbers", () => {
     expect(pieces("---\nname: x\n---\n<!-- generated\n- not a rule -->\n- A rule\n\n---\n\n- Another")).toEqual(["6 memory: A rule", "10 memory: Another"]);
   });
