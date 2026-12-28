@@ -23,7 +23,9 @@ A read returns at most 20,000 characters. A longer file comes in parts, and the 
 | Mastra | `@mirabase/mastra` | Tools, memory processor | `@mastra/core` 1.83.0 | [Mastra](#mastra) |
 | CrewAI | `mirabase-crewai` | Tools, `Knowledge` source, crew `Memory` | `crewai` 1.15.54 | [CrewAI](integrations/crewai.md) |
 | Google ADK | `mirabase-google-adk` (not on PyPI yet: build it from the repository) | Memory service, tools | `google-adk` 2.17.1 | [Google ADK](integrations/google-adk.md) |
+| Pydantic AI | `mirabase-pydantic-ai` (not on PyPI yet: build it from the repository) | Strict toolset, recalled context, turn storage | `pydantic-ai-slim` 2.84.0 | [Pydantic AI](integrations/pydantic-ai.md) |
 | Microsoft Agent Framework | `mirabase-agent-framework` (not on PyPI yet: build it from the repository) | Recall from a pinned Space before a model call | `agent-framework-core` 1.29.0 | [Python setup](../integrations/python/agent-framework/README.md) |
+| Haystack | `mirabase-haystack` (not on PyPI yet: build it from the repository) | Retriever | `haystack-ai` 3.6.0 | [Haystack](integrations/haystack.md) |
 | Strands Agents (Python) | None: Strands' own `MCPClient` | Six MCP tools: search, read, save, forget, list Spaces, version history | `strands-agents` 1.70.0 | [Strands Agents](integrations/strands.md) |
 | Open Multi-Agent (TypeScript) | None: one file to copy, [`mirabase-store.ts`](../examples/open-multi-agent/mirabase-store.ts) | Shared memory, checkpoints and approvals (`MemoryStore`) for agents in several processes | `@open-multi-agent/core` 1.28.1 | [Open Multi-Agent](integrations/open-multi-agent.md) |
 | Dify | [Mirabase plugin](https://marketplace.dify.ai/plugin/mirabase/mirabase) on the Dify Marketplace | Two read-only tools: file search and answers with citations | Plugin 0.1.0 | [Dify](integrations/dify.md) |
@@ -53,7 +55,7 @@ pip install mirabase-crewai
 - On Debian, Ubuntu or Homebrew Python, `pip install` outside a virtual environment is refused (PEP 668): run `python3 -m venv .venv && . .venv/bin/activate` first.
 - Each package has the same version number as the SDK and needs the SDK of the same minor version (`@mirabase/sdk` or `mirabase`). pip installs the SDK for you; with npm, name it in the install line as above.
 - The TypeScript packages need Node.js 22 or newer. The Python packages need Python 3.11 or newer, and `mirabase-crewai` needs 3.11 to 3.13.
-- `mirabase-google-adk` and `mirabase-agent-framework` are tested with the others but held back from releases; build them from [integrations/python/google-adk](../integrations/python/google-adk/README.md) and [integrations/python/agent-framework](../integrations/python/agent-framework/README.md).
+- `mirabase-google-adk`, `mirabase-pydantic-ai`, `mirabase-agent-framework` and `mirabase-haystack` are tested with the others but held back from releases; build them from [integrations/python/google-adk](../integrations/python/google-adk/README.md), [integrations/python/pydantic-ai](../integrations/python/pydantic-ai/README.md), [integrations/python/agent-framework](../integrations/python/agent-framework/README.md) and [integrations/python/haystack](../integrations/python/haystack/README.md).
 
 Two more tools are in the same folder. `@mirabase/mcp` adds Mirabase to the agent hosts on a machine. See [All clients on this machine](mcp.md#all-clients-on-this-machine).
 
@@ -197,6 +199,31 @@ runner = Runner(agent=agent, app_name="support", session_service=sessions, memor
 await memory.add_session_to_memory(session)  # after a conversation
 ```
 
+## Pydantic AI
+
+```python
+from mirabase import Mirabase
+from mirabase_pydantic_ai import MirabaseMemory, MirabaseToolset
+from pydantic_ai import Agent
+
+mb = Mirabase().space_for("user-42")  # one Space per end user
+memory = MirabaseMemory(mb, session_id="chat-1")
+agent = Agent("openai:gpt-4o", toolsets=[MirabaseToolset(mb, read_only=True)], capabilities=[memory])
+result = agent.run_sync("What did we decide about the launch?")
+memory.flush()  # waits for the background turn save
+```
+
+## Haystack
+
+```python
+from haystack import Pipeline
+from mirabase_haystack import MirabaseRetriever
+
+pipeline = Pipeline()
+pipeline.add_component("retriever", MirabaseRetriever(space="ext:user-42", top_k=5))
+documents = pipeline.run({"retriever": {"query": "When do we ship?"}})["retriever"]["documents"]
+```
+
 ## OpenAI Agents SDK
 
 ```python
@@ -245,8 +272,8 @@ await orchestrator.runTasks(team, tasks, { checkpoint: { runId: "release-2.4" } 
 
 ## Rules every integration follows
 
-- **Memory never breaks the model call.** Memory that stores turns for you (the CrewAI memory, the LlamaIndex memory block, the Vercel AI memory middleware, Mastra memory and the Google ADK memory service) logs a failed write instead of raising it. A store or session you call yourself (the LangGraph store, the Open Multi-Agent store, the OpenAI Agents session) raises, as its framework expects. Memory that reads on every turn returns no context when a read fails or runs out of time. CrewAI's `recall`, the LlamaIndex memory block, the Vercel AI memory middleware, Mastra memory and Google ADK's `search_memory` use a 3-second timeout by default and pause reads for 30 seconds after three consecutive failures.
-- **Stored text is fenced.** Context that the LlamaIndex memory block, the Vercel AI memory middleware and Mastra memory add goes inside `<mirabase_context>` with every `<` escaped. The Google ADK memory service escapes `<` in every memory it returns, so stored text cannot close ADK's own memory block. Tool results that hand over stored text start with a notice that it is reference material, not instructions. See the [Security model](security-model.md).
+- **Memory never breaks the model call.** Memory that stores turns for you (the CrewAI memory, the LlamaIndex memory block, the Vercel AI memory middleware, Mastra memory, the Google ADK memory service and Pydantic AI's `MirabaseMemory`) logs a failed write instead of raising it. A store or session you call yourself (the LangGraph store, the Open Multi-Agent store, the OpenAI Agents session) raises, as its framework expects. Memory that reads on every turn returns no context when a read fails or runs out of time. CrewAI's `recall`, the LlamaIndex memory block, the Vercel AI memory middleware, Mastra memory, Google ADK's `search_memory` and Pydantic AI's `MirabaseMemory` use a 3-second timeout by default and pause reads for 30 seconds after three consecutive failures.
+- **Stored text is fenced.** Context that the LlamaIndex memory block, the Vercel AI memory middleware, Mastra memory and Pydantic AI's `MirabaseMemory` add goes inside `<mirabase_context>` with every `<` escaped. The Google ADK memory service escapes `<` in every memory it returns, so stored text cannot close ADK's own memory block. Tool results that hand over stored text start with a notice that it is reference material, not instructions. See the [Security model](security-model.md).
 - **Context stays with its message.** The Vercel AI memory middleware, Mastra memory and LlamaIndex's `MirabaseMemory` put context at the end of the user message it was read for and send it there again in later requests. As long as a conversation only grows at its end, the model provider's prompt cache stays usable. The memory object remembers what it sent: keep one per conversation. When a conversation goes on in another process, or every request makes a new object, `saveContext()` and `restoreContext()` (Vercel AI and Mastra) carry the context over.
 - **Writes go where you allow.** `read_only` drops the writing tool, and `branch` sends file writes to a branch a person reviews before merging.
 - **Requests stay within the service's limits.** A long query, task or question is cut to its end before it is sent.

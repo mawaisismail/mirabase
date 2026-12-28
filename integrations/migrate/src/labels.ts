@@ -102,6 +102,8 @@ const LABELS: Record<string, string> = {
   deleted: "deleted in the source",
   starter_project: "starter projects",
   attachment_without_text: "attachments without extracted text",
+  file_not_in_folder: "files that openwebui.json names and the folder no longer holds",
+  file_not_listed: "files in the folder that openwebui.json does not name",
   not_text: "files that are not UTF-8 text",
   hidden_folder: "hidden folders (.obsidian, .trash, …)",
   too_large: "files over 16 MiB",

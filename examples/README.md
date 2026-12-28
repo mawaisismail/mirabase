@@ -29,6 +29,7 @@ project's `.env`, and pass the same `-p <name>` to every `docker compose` comman
 | `context-pool.mjs` | One request over two Spaces returns three facts, each with the version it came from, in 500 tokens. It needs the SDK and an engine built from this checkout ([steps](../docs/context-pool.md)) |
 | [context-tests](context-tests/) | Check facts, file versions and token budgets on the starter with promptfoo, using ten questions and no model key ([setup](context-tests/README.md), then `pnpm -C examples/context-tests start`) |
 | `mcp.json` | An MCP client configuration for the starter (`http://127.0.0.1:4010`; use `4379` for the source stack). It reads the agent's own key from `AGENT_KEY`, never the root key: `./scripts/self-host.sh agent --starter` issues one ([MCP](../docs/mcp.md#give-the-agent-its-own-key)) |
+| [concurrent-edits](concurrent-edits/) | Replay two writers editing one list. Compare plain PUTs with a retry using `If-Match` and check for lost tasks (`node examples/concurrent-edits/run.mjs`, Node.js 24.2 or later, no packages or chat model) |
 
 ## Offline examples
 
@@ -53,6 +54,7 @@ integrations they use are in [integrations/](../integrations/README.md).
 | [chat-with-your-files](chat-with-your-files/) | Next.js, Vercel AI SDK | Streamed answers with citations (path and version), uploads | `pnpm start` |
 | [branch-review](branch-review/) | Node, Vercel AI SDK | An agent works on a branch; review the diff; merge | `pnpm start` |
 | [propose-and-approve](propose-and-approve/) | TypeScript SDK | Review one agent edit, reject another and handle a stale proposal | `pnpm start` |
+| [react-to-changes](react-to-changes/) | TypeScript SDK | A reviewer answers each new draft version from the change feed, resumes from a saved cursor and resyncs when it expires | `pnpm run setup` |
 | [per-user-memory](per-user-memory/) | Node, Vercel AI SDK | A Space per end user (`ext:` ids), memory middleware | `pnpm start` |
 | [migrate-from-mem0](migrate-from-mem0/) | Bash, Node, curl, jq | Import a Mem0 export, recall per user and repeat the import | `bash examples/migrate-from-mem0/run.sh` |
 | [research-assistant](research-assistant/) | Python, LlamaIndex | Cited answers, a versioned report file | `uv run --env-file .env research.py` |

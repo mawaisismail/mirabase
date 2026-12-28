@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import contextvars
-import json
 import logging
 import re
 import threading
@@ -17,6 +16,7 @@ from agent.secret_scope import get_secret
 from hermes_constants import get_hermes_home
 from mirabase import Mirabase, MirabaseError, RequestOptions
 
+from . import _config
 from ._outbox import Outbox, Turn
 from ._shared import SEARCH_QUERY_MAX_CHARS, STORED_CONTENT_NOTICE, fit
 
@@ -62,17 +62,6 @@ def _masked(text: str) -> str:
     return redact_sensitive_text(text, force=True, redact_url_credentials=True)
 
 
-def _read_config(hermes_home: Path) -> dict[str, Any]:
-    """``<hermes_home>/mirabase/config.json``: ``space`` (required) and ``owners``. ``{}`` when it is missing."""
-    try:
-        config = json.loads((hermes_home / "mirabase" / "config.json").read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return {}
-    if not isinstance(config, dict):
-        raise ValueError("not a JSON object")
-    return config
-
-
 def _line(memory: Mapping[str, Any]) -> str:
     """One memory with its source, on one line so that its text cannot look like another memory."""
     source = memory.get("path") or memory.get("url") or memory.get("entry_id") or memory.get("id")
@@ -90,9 +79,9 @@ class MirabaseMemoryProvider(MemoryProvider):
       them to Mirabase, which distills memories from them, and removes them once they are stored. Tool calls and their
       results are not stored.
 
-    A profile uses the one Space its config names; without one the provider is unavailable. Memory is on where only the
-    user can type (CLI, desktop) and in direct chats with the ids listed as ``owners``. It is off for everybody else, in
-    group chats, and in cron runs and subagents.
+    A profile uses the one Space its config names; without one, or with the config of another profile, the provider is
+    unavailable and sends nothing. Memory is on where only the user can type (CLI, desktop) and in direct chats with the
+    ids listed as ``owners``. It is off for everybody else, in group chats, and in cron runs and subagents.
     """
 
     def __init__(self) -> None:
@@ -120,13 +109,20 @@ class MirabaseMemoryProvider(MemoryProvider):
         return not self.unavailable_reason()
 
     def unavailable_reason(self) -> str:
-        path = Path(get_hermes_home()) / "mirabase" / "config.json"
+        home = Path(get_hermes_home())
+        path = _config.config_path(home)
         try:
-            space = _read_config(Path(get_hermes_home())).get("space")
+            config = _config.read_config(home)
         except (OSError, ValueError) as error:
             return f"{path} cannot be read: {error}."
+        space = config.get("space")
         if not isinstance(space, str) or not space.strip():
             return f"Name this profile's Mirabase Space in {path}."
+        if original := _config.copied_from(home, config):
+            return (
+                f"The settings in {path} belong to the profile at {original}. If this is a copy, name a Space of its "
+                f'own there. Then, or to use the same Space, remove the line "home".'
+            )
         if not get_secret("MIRABASE_API_KEY"):
             return "Set MIRABASE_API_KEY."
         return ""
@@ -134,16 +130,21 @@ class MirabaseMemoryProvider(MemoryProvider):
     def initialize(self, session_id: str, **kwargs: Any) -> None:
         self._session_id = session_id
         home = Path(kwargs.get("hermes_home") or get_hermes_home())
-        config = _read_config(home)
-        self._active = _is_owner(config, kwargs)
-        if not self._active:
+        config = _config.read_config(home)
+        if _config.copied_from(home, config) or not _is_owner(config, kwargs):
             return
         self._notify = kwargs.get("notice_callback")
         self._space = str(config["space"]).strip()
         self._client = Mirabase(
             api_key=get_secret("MIRABASE_API_KEY"), base_url=get_secret("MIRABASE_API_URL") or None, max_retries=0
         ).space(self._space)
-        self._outbox = Outbox(home / "mirabase" / "outbox.db")
+        outbox = Outbox(home / "mirabase" / "outbox.db")
+        if not config.get("home"):
+            # First use here. A copy may have brought turns of the original's Space along.
+            outbox.keep_only(self._space)
+            _config.claim(home, config)
+        self._outbox = outbox
+        self._active = True
         if self._outbox.pending(self._space):
             self._send_soon()
 
@@ -152,6 +153,13 @@ class MirabaseMemoryProvider(MemoryProvider):
 
     def on_session_switch(self, new_session_id: str, **kwargs: Any) -> None:
         self._session_id = new_session_id
+
+    def on_profile_created(self, profile_name: str, hermes_home: str) -> None:
+        """Hermes clones a profile with its files and its key. The clone starts without a Space, so without memory."""
+        _config.clear(Path(hermes_home))
+
+    def on_profile_renamed(self, old_name: str, new_name: str, hermes_home: str) -> None:
+        _config.renamed(Path(hermes_home).with_name(old_name), Path(hermes_home))
 
     # -- Before a turn ---------------------------------------------------------
 

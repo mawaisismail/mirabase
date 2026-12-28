@@ -9,7 +9,7 @@ import { isJsonLines, parseJsonLinesBytes, splitTopLevelArray } from "./files.js
 import { entryBase, hiddenFolderOf, type Input, openArchive, openFolderSkippingHidden } from "./inputs.js";
 import { type Fields, isObject, type Source } from "./plan.js";
 import { isInHiddenFolder } from "./sources/generic.js";
-import { openwebuiChat } from "./sources/openwebui.js";
+import { openwebuiChat, PULL_FORMAT, pullManifest } from "./sources/openwebui.js";
 
 export interface Detection {
   readonly source: Source;
@@ -147,6 +147,7 @@ export function classify(root: unknown): Detection | undefined {
   if (Array.isArray(root.memories) && root.memories.some((row) => isObject(row) && typeof row.content === "string" && row.memory === undefined)) return sure("mem0", "Mem0 export");
   if (Array.isArray(root.items) && typeof root.total_size === "number") return sure("zep", "Zep page");
   if (isObject(root.mapping)) return sure("chatgpt", "ChatGPT conversation");
+  if (root.format === PULL_FORMAT) return sure("openwebui", "Open WebUI list of saved files");
   if (openwebuiChat(root) !== undefined) return sure("openwebui", "Open WebUI chat");
   if (Array.isArray(root.threads) || Array.isArray(root.sessions) || Array.isArray(root.edges) || Array.isArray(root.episodes)) {
     const rows = [root.edges, root.episodes].flatMap((list) => (Array.isArray(list) ? list : []));
@@ -197,6 +198,9 @@ function isIgnoredForDetection(name: string): boolean {
  * folder above it is hidden: `.trash/Old/.obsidian/` is a vault that was thrown away, not the one being imported.
  */
 function classifyNames(names: readonly string[], hidden: readonly string[], read: (name: string) => Buffer | undefined, kind: "zip" | "dir"): Detection | undefined {
+  // Before every other rule: the user's own files are in the folder too, whatever they are called.
+  const pulled = pullManifest(names);
+  if (pulled !== undefined && read(pulled)?.includes(`"${PULL_FORMAT}"`) === true) return sure("openwebui", "Open WebUI memories and knowledge folder");
   const outermostHidden = [...hidden, ...names.map(hiddenFolderOf).filter((folder) => folder !== undefined)];
   if (outermostHidden.some((folder) => entryBase(folder) === ".obsidian")) return sure("markdown", "Obsidian vault");
   const visible = names.filter((name) => !isInHiddenFolder(name));

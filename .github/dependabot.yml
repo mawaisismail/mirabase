@@ -125,11 +125,13 @@ updates:
       - /integrations/python/agent-framework
       - /integrations/python/crewai
       - /integrations/python/google-adk
+      - /integrations/python/haystack
       - /integrations/python/hermes
       - /integrations/python/langchain
       - /integrations/python/langgraph
       - /integrations/python/llamaindex
       - /integrations/python/openai-agents
+      - /integrations/python/pydantic-ai
       - /examples/core-loop
       - /examples/langgraph-to-openai-agents
       - /examples/research-assistant

@@ -11,8 +11,36 @@
  * separate `output` items of newer versions and as the `<details>` blocks that older versions put in the text. The
  * extracted text of an attachment, which older versions store in the chat, becomes a text Entry. Other branches,
  * system prompts and attachments without their text are counted.
+ *
+ * And the folder that `pull openwebui` saves, with the memories and the knowledge-base files of one account: see
+ * {@link planOpenwebuiFolder}.
  */
-import { compact, conversation, digestOf, type Fields, finish, instant, isObject, type Plan, type PlanItem, type PlanMessage, SkipLog, strings, text, textItem } from "../plan.js";
+import { extname } from "node:path";
+
+import { readBundleJson } from "../files.js";
+import { type Bundle, textOf } from "../inputs.js";
+import {
+  compact,
+  conversation,
+  digestOf,
+  type Fields,
+  fileItem,
+  finish,
+  identityKey,
+  instant,
+  isObject,
+  pathKey,
+  type Plan,
+  type PlanItem,
+  type PlanMessage,
+  safePath,
+  segment,
+  SkipLog,
+  statement,
+  strings,
+  text,
+  textItem,
+} from "../plan.js";
 
 /** The chat a row holds and the messages of its tree, or nothing when it is not an Open WebUI chat. */
 export function openwebuiChat(row: Fields): { chat: Fields; history: Fields; messages: Fields } | undefined {
@@ -106,6 +134,7 @@ function shownBranch(tree: Fields, current: string | undefined): { path: { id: s
 
 export function planOpenwebui(root: unknown): Plan {
   const rows = Array.isArray(root) ? root : isObject(root) && openwebuiChat(root) !== undefined ? [root] : undefined;
+  if (isObject(root) && root.format === PULL_FORMAT) throw new Error("This file lists what `pull openwebui` saved: pass the folder it is in.");
   if (rows === undefined) throw new Error("Not an Open WebUI chat export: expected a list of chats with `history.messages`.");
   const items: PlanItem[] = [];
   const skipped = new SkipLog();
@@ -181,4 +210,157 @@ export function planOpenwebui(root: unknown): Plan {
     );
   }
   return finish("openwebui", items, skipped, []);
+}
+
+/** The `format` of the `openwebui.json` that `pull openwebui` writes. */
+export const PULL_FORMAT = "mirabase-pull-openwebui";
+const PULL_FORMAT_VERSION = 1;
+
+/**
+ * Where a folder or archive keeps the `openwebui.json` of a pull: at its top, or in the one folder that everything is
+ * in, as in a ZIP archive of the folder. A file of that name anywhere else is a user's own.
+ */
+export function pullManifest(names: readonly string[]): string | undefined {
+  // macOS adds this folder to the archives it makes.
+  const own = names.filter((name) => !name.startsWith("__MACOSX/"));
+  if (own.includes("openwebui.json")) return "openwebui.json";
+  const top = own[0]?.split("/", 1)[0] ?? "";
+  const nested = `${top}/openwebui.json`;
+  return own.includes(nested) && own.every((name) => name.startsWith(`${top}/`)) ? nested : undefined;
+}
+
+const MAX_FILE_BYTES = 16 * 1024 * 1024;
+/** Text files that Open WebUI does not keep as they are: the text it holds has lost the table or the markup. */
+const RESHAPED = new Set([".csv", ".htm", ".html", ".rst", ".tsv", ".xml"]);
+
+/** How PDF and RTF files start. Some hold nothing but plain characters, and are no text to read all the same. */
+const DOCUMENT_CODE = /^\s*(?:%PDF-|\{\\rtf)/u;
+
+/**
+ * Text as Open WebUI stores it on upload, near enough to tell an edit from that: it straightens quotation marks and
+ * turns full-width characters, such as Chinese punctuation, into plain ones.
+ */
+const asStored = (value: string): string =>
+  value
+    .normalize("NFKC")
+    .replace(/[\u2018-\u201b]/gu, "'")
+    .replace(/[\u201c-\u201f]/gu, '"')
+    .replace(/\s+/gu, " ")
+    .trim();
+
+/** Oldest first, whatever order Open WebUI listed them in, so of two with one name the same one keeps it every time. */
+function byAge(left: Fields, right: Fields): number {
+  const age = (row: Fields) => (typeof row.created_at === "number" ? row.created_at : 0);
+  return age(left) - age(right) || (String(left.id) < String(right.id) ? -1 : 1);
+}
+
+/** A file's name as a path segment, its extension kept when the name is cut. */
+function fileSegment(name: string): string {
+  const base = name.split(/[\\/]/u).at(-1) ?? name;
+  const ending = extname(base).slice(0, 16);
+  return base.length <= 80 || ending === "" ? segment(base) : segment(`${segment(base.slice(0, -extname(base).length)).slice(0, 80 - ending.length)}${ending}`);
+}
+
+/**
+ * The folder that `pull openwebui` saves. Each memory becomes a memory with its dates, and each file of a knowledge
+ * base a file at `/imports/openwebui/<knowledge base>/<directory>/<name>`, all under the account they were pulled for.
+ *
+ * A text file is written as it was uploaded, or as it was edited in Open WebUI since. Of any other file (a PDF, a Word
+ * document) the text Open WebUI took out of it is written, at its name with `.txt` added.
+ */
+export function planOpenwebuiFolder(bundle: Bundle): Plan {
+  const all = bundle.names();
+  const at = pullManifest(all);
+  const manifest = at === undefined ? undefined : readBundleJson(bundle, at);
+  if (at === undefined || !isObject(manifest) || manifest.format !== PULL_FORMAT || !Array.isArray(manifest.knowledge)) {
+    throw new Error(`${bundle.path} is not a folder that \`pull openwebui\` saved. For chats, pass the JSON file that Open WebUI's chat export wrote.`);
+  }
+  if (manifest.format_version !== PULL_FORMAT_VERSION) throw new Error(`${bundle.path} was saved by a newer version of mirabase-migrate. Import it with that version.`);
+  const root = at.slice(0, -"openwebui.json".length);
+  const names = new Set(all);
+  const known = new Set([at, `${root}memories.json`]);
+  const skipped = new SkipLog();
+  const items: PlanItem[] = [];
+
+  const memories = names.has(`${root}memories.json`) ? readBundleJson(bundle, `${root}memories.json`) : [];
+  if (!Array.isArray(memories)) throw new Error(`${bundle.path}: memories.json is not a list of memories.`);
+  for (const row of memories) {
+    if (!isObject(row)) {
+      skipped.add("not_an_object");
+      continue;
+    }
+    const body = text(row.content);
+    if (body === undefined) {
+      skipped.add(typeof row.content === "string" ? "empty" : "unknown_row");
+      continue;
+    }
+    const created = instant(row.created_at);
+    items.push(
+      statement("openwebui", text(row.id), body.trim(), {
+        owner: text(row.user_id),
+        occurredAt: created,
+        label: "Open WebUI memory",
+        meta: compact({ source_kind: "memory", source_created_at: created, source_updated_at: instant(row.updated_at) }),
+      }),
+    );
+  }
+
+  /** What is written for a file, or why nothing is. */
+  const contentOf = (file: Fields, name: string): { body: string; extracted: boolean } | { reason: string } => {
+    const paths = [text(file.path), text(file.text_path)].map((path) => (path === undefined ? undefined : `${root}${path}`));
+    for (const path of paths) if (path !== undefined) known.add(path);
+    const [original, extracted] = paths.map((path) => (path !== undefined && names.has(path) ? path : undefined));
+    if (original === undefined && extracted === undefined) return { reason: paths.some((path) => path !== undefined) ? "file_not_in_folder" : "document_without_text" };
+    let reason = "document_without_text";
+    const read = (path: string | undefined): string | undefined => {
+      if (path === undefined) return undefined;
+      if ((bundle.size(path) ?? 0) > MAX_FILE_BYTES) {
+        reason = "too_large";
+        return undefined;
+      }
+      const body = textOf(bundle.read(path, MAX_FILE_BYTES));
+      return body === undefined || body.includes("\u0000") || DOCUMENT_CODE.test(body) ? undefined : body;
+    };
+    const uploaded = read(original);
+    const held = read(extracted);
+    if (uploaded === undefined) return held === undefined || held.trim() === "" ? { reason } : { body: held, extracted: true };
+    const edited = held !== undefined && held.trim() !== "" && !RESHAPED.has(extname(name).toLowerCase()) && asStored(held) !== asStored(uploaded);
+    const body = edited ? held : uploaded;
+    return body.trim() === "" ? { reason: "empty" } : { body, extracted: false };
+  };
+
+  const folders = new Set<string>();
+  for (const base of manifest.knowledge.filter(isObject).sort(byAge)) {
+    const id = String(base.id);
+    const title = text(base.name) ?? id;
+    let folder = segment(title);
+    // Two knowledge bases can have one name.
+    if (folders.has(pathKey(folder))) folder = `${folder}-${digestOf(id).slice(0, 8)}`;
+    folders.add(pathKey(folder));
+    for (const file of (Array.isArray(base.files) ? base.files : []).filter(isObject).sort(byAge)) {
+      const name = text(file.name) ?? String(file.id);
+      const content = contentOf(file, name);
+      if ("reason" in content) {
+        skipped.add(content.reason);
+        continue;
+      }
+      const directory = safePath(text(file.directory) ?? "");
+      const created = instant(file.created_at);
+      // The account that made the knowledge base: others may have added files to it.
+      const owner = text(base.user_id);
+      const path = `/imports/openwebui/${folder}/${directory === "" ? "" : `${directory}/`}${fileSegment(name)}${content.extracted ? ".txt" : ""}`;
+      items.push(
+        fileItem("openwebui", path, content.body, {
+          owner,
+          sourceId: text(file.id),
+          occurredAt: created,
+          meta: compact({ source_kind: "knowledge_file", source_knowledge_base: title, source_created_at: created, source_updated_at: instant(file.updated_at) }),
+        }),
+      );
+    }
+  }
+  skipped.add("file_not_listed", all.filter((name) => name.startsWith(root) && !known.has(name) && !/(?:^|\/)(?:\.[^/]*|thumbs\.db|desktop\.ini)$/iu.test(name)).length);
+  const plan = finish("openwebui", items, skipped, []);
+  // Accounts imported one after the other can have the same file at the same path, each in a Space of its own.
+  return { ...plan, items: plan.items.map((item) => (item.type === "file" ? { ...item, key: identityKey("openwebui", "file", `${item.owner ?? ""}\u0000${item.path}`) } : item)) };
 }

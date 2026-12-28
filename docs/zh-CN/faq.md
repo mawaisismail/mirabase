@@ -121,7 +121,7 @@ TypeScript（`@mirabase/sdk`）、Python（`mirabase`）和 Go，另有一个可
 <a id="which-agent-frameworks-are-supported"></a>
 ### 支持哪些 Agent 框架？
 
-TypeScript：Vercel AI SDK、LangChain.js、LangGraph.js、OpenAI Agents SDK 和 Mastra。Python：LangChain、LangGraph、LlamaIndex、OpenAI Agents SDK、CrewAI 和 Google ADK（尚未发布到 PyPI）。Strands Agents 通过 MCP 连接，不需要集成包。Open Multi-Agent（TypeScript）没有单独的包，复制一个存储文件即可。见[框架集成](integrations.md)。
+TypeScript：Vercel AI SDK、LangChain.js、LangGraph.js、OpenAI Agents SDK 和 Mastra。Python：LangChain、LangGraph、LlamaIndex、OpenAI Agents SDK、CrewAI、Google ADK 和 Haystack（后两个尚未发布到 PyPI）。Strands Agents 通过 MCP 连接，不需要集成包。Open Multi-Agent（TypeScript）没有单独的包，复制一个存储文件即可。见[框架集成](integrations.md)。
 
 <a id="can-i-move-from-mem0-zep-letta-hindsight-or-another-memory-system"></a>
 ### 可以从 Mem0、Zep、Letta、Hindsight 或其他记忆系统迁移过来吗？
