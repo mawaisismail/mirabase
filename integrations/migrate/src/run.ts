@@ -192,6 +192,8 @@ export interface BlockPathOptions {
   readonly remedy?: string | undefined;
   /** Also refuse two different source files with the same text: each source file must keep a path of its own. */
   readonly strict?: boolean | undefined;
+  /** Each owner gets a Space, so files of different owners never meet. */
+  readonly spacePerOwner?: boolean | undefined;
 }
 
 /** A file write replaces the current contents even if the two writes have different idempotency keys. */
@@ -199,7 +201,7 @@ export function checkBlockPaths(items: readonly PlanItem[], options: BlockPathOp
   const files = new Map<string, { text: string; sourceId: string | undefined }>();
   for (const item of items) {
     if (item.type !== "file") continue;
-    const key = pathKey(item.path);
+    const key = `${options.spacePerOwner === true ? (item.owner ?? "") : ""}\u0000${pathKey(item.path)}`;
     const previous = files.get(key);
     if (previous !== undefined && (options.strict === true ? previous.sourceId !== item.sourceId : previous.text !== item.text)) {
       const sources = previous.sourceId !== undefined && item.sourceId !== undefined ? `: ${previous.sourceId} and ${item.sourceId}` : "";
@@ -210,7 +212,7 @@ export function checkBlockPaths(items: readonly PlanItem[], options: BlockPathOp
   }
 }
 
-export function mergePlans(plans: readonly Plan[]): Plan {
+export function mergePlans(plans: readonly Plan[], options: Pick<Placement, "spacePerOwner"> = {}): Plan {
   const first = plans[0];
   if (first === undefined) throw new Error("No file to import.");
   if (plans.length === 1) return first;
@@ -221,9 +223,9 @@ export function mergePlans(plans: readonly Plan[]): Plan {
     for (const { reason, count } of plan.skipped) skipped.add(reason, count);
   }
   // The same rules as within one file: names that collide are separated, and of two copies the newer one is kept.
-  const separated = separateFiles(first.source, plans.flatMap((plan) => plan.items));
+  const separated = separateFiles(first.source, plans.flatMap((plan) => plan.items), options);
   const items = unique(separated.items, skipped);
-  checkBlockPaths(items);
+  checkBlockPaths(items, { spacePerOwner: options.spacePerOwner });
   const withheld = plans.flatMap((plan) => plan.withheld ?? []);
   const pages = plans.flatMap((plan) => plan.pages ?? []);
   const notes = [...plans.flatMap((plan) => plan.notes), ...(separated.renamed.length === 0 ? [] : [renamedNote(separated.renamed)])];

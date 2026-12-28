@@ -96,6 +96,11 @@ class Outbox:
         with self._write() as db:
             self._drop(db, "id = ?", (turn.id,))
 
+    def keep_only(self, space: str) -> None:
+        """Remove the turns for other Spaces, which are not this profile's to send or to report as dropped."""
+        with self._write() as db:
+            db.execute("DELETE FROM turns WHERE space != ?", (space,))
+
     def dropped(self) -> int:
         """How many turns were dropped since ``forget_dropped``."""
         with closing(sqlite3.connect(self._path, timeout=5.0)) as db:

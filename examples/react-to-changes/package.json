@@ -1,0 +1,20 @@
+{
+  "name": "@mirabase/example-react-to-changes",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "setup": "node --env-file-if-exists=.env setup.ts",
+    "reviewer": "node --env-file-if-exists=.env reviewer-main.ts",
+    "test": "node --test reviewer.test.ts",
+    "typecheck": "tsc --noEmit",
+    "writer": "node --env-file-if-exists=.env writer.ts"
+  },
+  "dependencies": {
+    "@mirabase/sdk": "file:../../integrations/.sdk/mirabase-sdk-0.12.0.tgz"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "typescript": "6.0.3"
+  }
+}

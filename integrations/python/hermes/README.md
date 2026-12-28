@@ -11,9 +11,7 @@ Mirabase knows before a turn and saves the turn after it. A coding agent with a 
 memories.
 
 Status: in development ([#424](https://github.com/mirabase/mirabase/issues/424)) and held back from releases. Setup
-with `hermes memory setup`, and safeguards for cloned, imported and renamed profiles, are not in it yet: **do not clone
-or copy a profile that uses it, or the copy uses the same Space.** Tested with `hermes-agent` 0.19.0 on Python 3.13.
-Apache-2.0.
+with `hermes memory setup` is not in it yet. Tested with `hermes-agent` 0.19.0 on Python 3.13. Apache-2.0.
 
 ## Set up a profile
 
@@ -64,9 +62,23 @@ session id. Before anything is written to the outbox or sent, keys, passwords an
 recognises are masked, also when you turned that redaction off for your logs. Mirabase masks again what it stores. Tool
 calls, tool results and interrupted turns are not sent.
 
+**Profiles.** Each profile uses the one Space its own config names. At the first use, the provider adds the profile's
+folder to that file as `"home"`. In a copied or imported profile the two do not match: memory is off there and nothing
+is sent, not even turns the original left unsent. A Hermes newer than 0.19.0 then says so; 0.19.0 only writes a debug
+log line, so memory is off there without a message. Name another Space in the copy, or keep the same one to share it,
+and remove the `"home"` line to turn memory on. Do the same after you move a profile to another folder.
+
+- `hermes profile create --clone` and `--clone-all` copy `.env`, and with it the key. The clone starts without a Space;
+  give it a key of its own too.
+- `hermes profile rename` keeps memory on.
+- Both need a Hermes newer than 0.19.0, which tells the provider about them. With 0.19.0, a full clone and a renamed
+  profile count as copied.
+- A copy in the same folder on another machine looks like the original, so it uses the same Space.
+
 **Who it listens to.** Memory is on in the CLI and the desktop app, and in direct chats with the ids in `owners`
 (`<platform>:<user id>`). For everybody else, in group chats, and in cron runs and subagents, nothing is recalled or
-saved.
+saved. Text that another Hermes plugin adds to a conversation as a message can reach the provider as if you had typed it
+([hermes-agent#130622](https://github.com/NousResearch/hermes-agent/issues/130622)), so it may be saved as your words.
 
 ## Test
 

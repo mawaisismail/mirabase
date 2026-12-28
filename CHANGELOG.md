@@ -25,18 +25,32 @@ Template for each release. Keep the headings in this order and leave out the emp
 
 ### Added
 
+- `@mirabase/opencode` (`integrations/js/opencode/`, in development, #423): an OpenCode plugin that gives every
+  session a short, cited context pack from the repository's Space when its first prompt arrives. It waits for the pack
+  at most 3 seconds and goes on without it when Mirabase is slow or refuses the key. Saving sessions comes next.
 - CLI: `mirabase pull --dry-run` lists the files that would be downloaded and prints the summary (or one JSON object
   with `--json`) without downloading content, creating directories, changing files or writing `.mirabase-pull.json`.
+- `@mirabase/n8n-nodes-mirabase`: the Conversation (store a batch of turns), Memory (create, list, forget) and Space
+  (list, create, find by external ID) resources, and a Space picker that loads the key's Spaces from `/v2/spaces` and,
+  with a filter, reads on to later pages (#226).
 - Go SDK: `Entries.Diff` and `Files.Diff` compare two versions of a file (`VersionDiff`).
+- Examples: `examples/concurrent-edits` replays two writers editing one task list with plain writes, then with
+  `If-Match`, and checks whether a task was lost. It uses no model.
 - Python integrations: the unpublished `mirabase-agent-framework` package recalls context from a pinned Space before Microsoft Agent Framework calls the model.
+- Python integrations: the unpublished `mirabase-haystack` package adds `MirabaseRetriever`, which returns cited passages as Haystack `Document`s ([guide](docs/integrations/haystack.md), #421).
 - Examples: `examples/subagent-handoff` uses hooks and one script with no dependencies to save Claude Code and Codex subagent reports in one Space and pass them to the next subagent. `examples/langgraph-to-openai-agents` hands work from a LangGraph agent to an OpenAI Agents SDK agent and sends the plan back when the research it was based on changes. Neither needs an engine or a key to try.
+- Example `examples/react-to-changes/`: a writer publishes `/drafts/plan.md` and a reviewer on its own key answers
+  each new version in `/reviews/plan.md` from `changes.watch({ excludeActor: "me" })`, resumes from a saved cursor
+  after a restart, and resyncs from the tree snapshot when the cursor expires. No model key; an offline test runs in CI.
 - MCP: a Zed host guide and a `settings.json` fragment under `integrations/mcp/hosts/zed/`. Zed does not expand environment variables in headers, so the guide keeps the key in your own Zed settings, never in a project's `.zed/settings.json`.
+- Integrations: `mirabase-pydantic-ai` (`integrations/python/pydantic-ai/`, held back from releases with `release = false`) adds `MirabaseToolset` (the five shared Mirabase tools with strict schemas), `MirabaseMemory` (context packs sent as data, not instructions, with timeout/pause/escaping, background turn storage with citation stripping and `flush()`, and per-Space conversation history), and a no-model-key two-agent example.
 - `@mirabase/migrate` reads the chat export of Open WebUI (`openwebui`, or `open-webui`): each chat becomes a conversation under its user, on the branch being shown, and attachments whose text is in the export become text Entries. Other branches, reasoning, tool calls and system prompts are left out and counted in the plan.
-- `mirabase-migrate pull openwebui`: a separate, read-only command that saves the memories and the files of your own knowledge bases from an Open WebUI instance to a folder, with your API key from `OPENWEBUI_API_KEY`. `mirabase-migrate` does not import that folder yet.
+- `mirabase-migrate pull openwebui`: a separate, read-only command that saves the memories and the files of your own knowledge bases from an Open WebUI instance to a folder, with your API key from `OPENWEBUI_API_KEY`. Pass the folder to `mirabase-migrate` to import it: memories become memories, and knowledge files become files under `/imports/openwebui/<knowledge base>/`, with the text of PDF and Word documents as `.txt` files. With `--space-per-user`, files of two users that share a path keep their names, whether the users are imported together or one at a time. If an earlier import of multiple exports with `--space-per-user` renamed such a file, the next import adds it again under its own name, and the renamed copy stays.
 
 ### Changed
 
 - Console: the agent prompts run the installer of 0.12.0, `npx -y @mirabase/mcp@0.12.0 install` (it was 0.11.8).
+- `mirabase-hermes`: cloned, copied, or imported profiles keep memory off and send nothing until given a Space (#424).
 - The Compose files and the all-in-one image's default engine name the published 0.12.0 engine image by digest, and
   the clone lines of the README files and `docs/` name `v0.12.0`.
 

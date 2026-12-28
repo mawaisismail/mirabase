@@ -246,6 +246,7 @@ jobs:
         run: |
           node --test examples/timneh-preview/preview.test.mjs
           node --test examples/subagent-handoff/test/hook.test.mjs
+          node --test examples/concurrent-edits/run.test.mjs
           python3 -m unittest discover -s examples/session-handoff
       - name: Pack the SDK, build the integrations, install the examples
         run: node examples/scripts/setup.mjs
@@ -259,6 +260,7 @@ jobs:
           pnpm -C examples/battle-training-mcp test
           pnpm -C examples/mcp-setup test
           pnpm -C examples/propose-and-approve test
+          pnpm -C examples/react-to-changes test
           pnpm -C examples/open-multi-agent test
       - name: Python examples install from their lockfiles
         run: |

@@ -56,8 +56,8 @@ const PULL_HELP = `Usage: ${PULL_MEM0_USAGE}
 Reads memories from the Mem0 API into JSON Lines. Set MEM0_API_KEY; --source-url points at a self-hosted Mem0 API.
 
 Usage: ${PULL_OPENWEBUI_USAGE}
-Saves your memories and the files of your own knowledge bases from the Open WebUI at --source-url to a new folder.
-Set OPENWEBUI_API_KEY.`;
+Saves your memories and the files of your own knowledge bases from the Open WebUI at --source-url to a new folder,
+which you can then import. Set OPENWEBUI_API_KEY.`;
 const UNDO_HELP = `Usage: ${UNDO_USAGE}
 Without --apply it lists what would be undone. --json prints the plan or report; --api-url overrides the destination in the state file.`;
 
@@ -567,6 +567,9 @@ async function main(args: readonly string[]): Promise<number> {
       includeHistory: switches.has("--include-history"),
       agentName: values.get("--name"),
       owner: values.get("--owner"),
+      // --owner is filled in after planning, and only where no user is named, so files are then told apart across the
+      // whole import.
+      spacePerOwner: switches.has("--space-per-user") && !values.has("--owner"),
     },
     named,
   );
