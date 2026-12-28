@@ -18,7 +18,7 @@ import { planLanggraph } from "./sources/langgraph.js";
 import { planLetta, planLettaFolder } from "./sources/letta.js";
 import { planMem0 } from "./sources/mem0.js";
 import { planMemos, planMemosFolder } from "./sources/memos.js";
-import { planOpenwebui } from "./sources/openwebui.js";
+import { planOpenwebui, planOpenwebuiFolder } from "./sources/openwebui.js";
 import { planSupermemory } from "./sources/supermemory.js";
 import { planGraphiti, planZep, planZepFiles, zepOwnerMap } from "./sources/zep.js";
 
@@ -88,6 +88,7 @@ export {
   planMemos,
   planMemosFolder,
   planOpenwebui,
+  planOpenwebuiFolder,
   planSupermemory,
   planZep,
   planZepFiles,

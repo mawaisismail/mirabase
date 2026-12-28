@@ -4,6 +4,7 @@ packages:
   - "chat-with-your-files"
   - "branch-review"
   - "propose-and-approve"
+  - "react-to-changes"
   - "per-user-memory"
   - "mcp-setup"
   - "core-loop"

@@ -24,7 +24,7 @@ export const COPIES = [
   ],
   [
     "python/_shared/_shared.py",
-    ["langchain", "llamaindex", "openai-agents", "crewai", "langgraph", "google-adk", "hermes", "agent-framework"].map(
+    ["langchain", "llamaindex", "openai-agents", "crewai", "langgraph", "google-adk", "hermes", "pydantic-ai", "agent-framework", "haystack"].map(
       (p) => `python/${p}/src/mirabase_${p.replace("-", "_")}/_shared.py`,
     ).concat("dify/_shared.py"),
   ],

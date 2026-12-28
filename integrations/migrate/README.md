@@ -52,6 +52,7 @@ to a file first. `pull openwebui` does the same for
 | ChatGPT | Settings, Data controls, Export data: the `.zip`, its folder, or `conversations.json`; a pasted list of saved memories as a `.txt` file ([below](#migrate-from-chatgpt-to-mirabase)) | Every conversation on the branch you last saw, with its dates; custom instructions as preferences |
 | Claude | Settings, Privacy, Export data: the `.zip`, its folder, or its JSON files ([below](#migrate-from-claude-to-mirabase)) | Every conversation on its newest branch, attachments' text, project documents and instructions, memory |
 | Open WebUI | Settings, Data Controls, Export Chats: the `.json` file ([below](#migrate-from-open-webui-to-mirabase)) | Every chat on the branch being shown, under its user, with its dates and tags; attachments' text when the file holds it |
+| Open WebUI memories and knowledge | `OPENWEBUI_API_KEY=… npx @mirabase/migrate pull openwebui --source-url <url> --out <folder>`, then pass the folder ([below](#save-memories-and-knowledge-files-from-open-webui)) | Memories with their dates; the files of your knowledge bases, with their directories, as files under `/imports/openwebui/` |
 | Markdown folder or Obsidian vault | Pass the folder directly: `npx @mirabase/migrate markdown ~/Notes/MyVault` (`obsidian` also works, or omit the source for auto-detection). If a folder holds both `.obsidian/` and another product's export (such as a Letta memory folder opened in Obsidian), name that source explicitly (`letta`, `chatgpt`, `claude`). | Every `.md` and `.txt` note as a versioned file under `/imports/<folder>/`, with front matter preserved; hidden folders (`.obsidian/`, `.trash/`) are skipped |
 | Claude Code | The project folder (`./my-project`, with its `CLAUDE.md`, `CLAUDE.local.md` and `.claude/rules/`) and its auto-memory folder, `~/.claude/projects/<project>/memory` ([below](#migrate-from-claude-code-to-mirabase)) | Each of those Markdown files as a file, unchanged, under `/imports/claude-code/<project>/`; settings, credentials and session transcripts are never read |
 | All coding agents on this computer | Nothing to export: `npx @mirabase/migrate agents` ([below](#import-what-the-agents-on-your-computer-remember)) | One memory for each statement, equal ones once; longer texts as files |
@@ -83,7 +84,23 @@ out, and so are knowledge bases kept in another system. When memories are turned
 still saved. The folder appears only when everything was read. The key is sent to `--source-url` only, and never
 printed or saved. Tested with Open WebUI 0.14.3 and 0.6.15.
 
-The folder is yours to keep or search. `mirabase-migrate` does not import it yet.
+Then import the folder, or a ZIP archive of it, alone or together with a chat export:
+
+```sh
+npx @mirabase/migrate ./openwebui
+npx @mirabase/migrate ./nora ./omar --space-per-user     # the folders of two accounts
+```
+
+Each memory becomes a memory. Each file goes to `/imports/openwebui/<knowledge base>/<directory>/<name>`:
+
+| The file | What is written |
+| --- | --- |
+| Text, such as Markdown | The file as it was uploaded, or the newer text when it was edited in Open WebUI |
+| `.csv`, `.tsv`, `.html`, `.xml`, `.rst` | Always the file as it was uploaded: Open WebUI's own text of these has lost the table or the markup, so an edit made there is not carried |
+| Anything else, such as a PDF or Word document | The text Open WebUI took out of it, as `<name>.txt`. The original stays in the folder |
+
+Everything goes under the account that pulled it, also files that others added to its knowledge bases. A file without
+any text, such as a picture, and a file over 16 MiB are counted under Left out.
 
 ## Where things go
 
@@ -115,9 +132,9 @@ Entry's `occurred_at`.
 | `source_owner` | The user, agent, bank or group it was filed under |
 | `source_agent`, `source_app`, `source_session` | The agent, app and session or run it belonged to |
 | `source_categories` | Its categories or tags (up to 16) |
-| `source_kind` | What it was in the source: a fact's relation, `synthesized`, `inferred`, a memory type |
+| `source_kind` | What it was in the source: a fact's relation, `synthesized`, `inferred`, a memory type, `knowledge_file` |
 | `source_created_at`, `source_updated_at` | Its times in the source |
-| `mem0_<key>`, `source_subject`, `source_object`, `source_url`, … | Further fields a reader knows |
+| `mem0_<key>`, `source_subject`, `source_object`, `source_url`, `source_knowledge_base`, … | Further fields a reader knows |
 
 A value over 256 bytes is left out, and an item carries at most 32 values. Identity fields such as `user_id` are
 never sent. To list what one import brought in:
@@ -530,7 +547,8 @@ runs and system prompts.
 
 Older exports, where each entry of the list is the chat itself, are read as well. They name no user, so pass
 `--owner <id>` to file them under one. The reader was tested with the exports of Open WebUI 0.14.3 and 0.6.15. Memories
-and knowledge bases are not part of a chat export, and Open WebUI's database file is not read.
+and knowledge bases are not part of a chat export: [save them with `pull openwebui`](#save-memories-and-knowledge-files-from-open-webui).
+Open WebUI's database file is not read.
 
 ### Migrate from Claude Code to Mirabase
 

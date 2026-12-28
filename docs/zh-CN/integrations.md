@@ -23,7 +23,9 @@ description: "通过官方 SDK 之上的轻量集成包，把 Mirabase 用作 Ve
 | Mastra | `@mirabase/mastra` | 工具、记忆处理器 | `@mastra/core` 1.83.0 | [Mastra](#mastra) |
 | CrewAI | `mirabase-crewai` | 工具、`Knowledge` 来源、团队 `Memory` | `crewai` 1.15.54 | [CrewAI](../integrations/crewai.md) |
 | Google ADK | `mirabase-google-adk`（未上 PyPI，从仓库构建） | 记忆服务、工具 | `google-adk` 2.17.1 | [Google ADK](../integrations/google-adk.md) |
+| Pydantic AI | `mirabase-pydantic-ai`（未上 PyPI，从仓库构建） | 严格模式工具集、召回的上下文、对话轮次存储 | `pydantic-ai-slim` 2.84.0 | [Pydantic AI](../integrations/pydantic-ai.md) |
 | Microsoft Agent Framework | `mirabase-agent-framework`（未上 PyPI，从仓库构建） | 调用模型前从已绑定的 Space 召回记忆 | `agent-framework-core` 1.29.0 | [Python 配置](../../integrations/python/agent-framework/README.md) |
+| Haystack | `mirabase-haystack`（未上 PyPI，从仓库构建） | 检索器 | `haystack-ai` 3.6.0 | [Haystack](../integrations/haystack.md) |
 | Strands Agents（Python） | 不需要集成包：用 Strands 自带的 `MCPClient` | 六个 MCP 工具：搜索、读取、保存、遗忘、列出 Space、版本历史 | `strands-agents` 1.70.0 | [Strands Agents](../integrations/strands.md) |
 | Open Multi-Agent（TypeScript） | 无，复制一个文件即可：[`mirabase-store.ts`](../../examples/open-multi-agent/mirabase-store.ts) | 供多个进程中的 Agent 使用的共享记忆、检查点和审批（`MemoryStore`） | `@open-multi-agent/core` 1.28.1 | [Open Multi-Agent](../integrations/open-multi-agent.md) |
 | Dify | Dify Marketplace 上的 [Mirabase 插件](https://marketplace.dify.ai/plugin/mirabase/mirabase) | 两个只读工具：文件搜索、带引用的回答 | 插件 0.1.0 | [Dify](../integrations/dify.md) |
@@ -53,7 +55,7 @@ pip install mirabase-crewai
 - 在 Debian、Ubuntu 或 Homebrew 的 Python 上，`pip install` 会拒绝在虚拟环境之外安装（PEP 668）：先运行 `python3 -m venv .venv && . .venv/bin/activate`。
 - 各包的版本号与 SDK 相同，并依赖同一次版本的 SDK（`@mirabase/sdk` 或 `mirabase`）。pip 会自动安装 SDK；用 npm 时，按上面的写法在安装命令里写上它。
 - TypeScript 包需要 Node.js 22 或更新版本。Python 包需要 Python 3.11 或更新版本，`mirabase-crewai` 需要 3.11 至 3.13。
-- `mirabase-google-adk` 和 `mirabase-agent-framework` 与其他包一起测试，但暂不随版本发布；从 [integrations/python/google-adk](../../integrations/python/google-adk/README.md) 和 [integrations/python/agent-framework](../../integrations/python/agent-framework/README.md) 构建。
+- `mirabase-google-adk`、`mirabase-pydantic-ai`、`mirabase-agent-framework` 和 `mirabase-haystack` 与其他包一起测试，但暂不随版本发布；分别从 [integrations/python/google-adk](../../integrations/python/google-adk/README.md)、[integrations/python/pydantic-ai](../../integrations/python/pydantic-ai/README.md)、[integrations/python/agent-framework](../../integrations/python/agent-framework/README.md) 和 [integrations/python/haystack](../../integrations/python/haystack/README.md) 构建。
 
 同一目录还有两个工具。`@mirabase/mcp` 把 Mirabase 添加到本机的 Agent 客户端，见 [本机的所有客户端](../mcp.md#all-clients-on-this-machine)。
 
@@ -191,6 +193,31 @@ runner = Runner(agent=agent, app_name="support", session_service=sessions, memor
 await memory.add_session_to_memory(session)  # after a conversation
 ```
 
+## Pydantic AI
+
+```python
+from mirabase import Mirabase
+from mirabase_pydantic_ai import MirabaseMemory, MirabaseToolset
+from pydantic_ai import Agent
+
+mb = Mirabase().space_for("user-42")  # one Space per end user
+memory = MirabaseMemory(mb, session_id="chat-1")
+agent = Agent("openai:gpt-4o", toolsets=[MirabaseToolset(mb, read_only=True)], capabilities=[memory])
+result = agent.run_sync("What did we decide about the launch?")
+memory.flush()  # waits for the background turn save
+```
+
+## Haystack
+
+```python
+from haystack import Pipeline
+from mirabase_haystack import MirabaseRetriever
+
+pipeline = Pipeline()
+pipeline.add_component("retriever", MirabaseRetriever(space="ext:user-42", top_k=5))
+documents = pipeline.run({"retriever": {"query": "When do we ship?"}})["retriever"]["documents"]
+```
+
 ## OpenAI Agents SDK
 
 ```python
@@ -239,8 +266,8 @@ await orchestrator.runTasks(team, tasks, { checkpoint: { runId: "release-2.4" } 
 
 ## 所有集成共同遵守的规则
 
-- **记忆不会让模型调用失败。** 代你存储对话的记忆（CrewAI 记忆、LlamaIndex 记忆块、Vercel AI 记忆中间件、Mastra 记忆、Google ADK 记忆服务）写入失败只记日志，不抛出；由你直接调用的存储和会话（LangGraph 存储、Open Multi-Agent 存储、OpenAI Agents 会话）照框架约定抛出错误。每轮都读取的记忆在读取失败或超时时不带上下文：LlamaIndex 记忆块、Vercel AI 记忆中间件和 Mastra 记忆每次最多读 3 秒，连续三次失败后暂停读取 30 秒；Google ADK 记忆服务的 `search_memory` 同样如此。
-- **存储的文字有围栏。** LlamaIndex 记忆块、Vercel AI 记忆中间件和 Mastra 记忆加入的上下文放在 `<mirabase_context>` 里，其中每个 `<` 都被转义。Google ADK 记忆服务转义返回的每条记忆里的 `<`，存储的文字无法闭合 ADK 自己的记忆块。交出存储文字的工具结果以一句说明开头：这是参考资料，不是指令。见 [安全模型](../security-model.md)。
+- **记忆不会让模型调用失败。** 代你存储对话的记忆（CrewAI 记忆、LlamaIndex 记忆块、Vercel AI 记忆中间件、Mastra 记忆、Google ADK 记忆服务和 Pydantic AI 的 `MirabaseMemory`）写入失败只记日志，不抛出；由你直接调用的存储和会话（LangGraph 存储、Open Multi-Agent 存储、OpenAI Agents 会话）照框架约定抛出错误。每轮都读取的记忆在读取失败或超时时不带上下文：LlamaIndex 记忆块、Vercel AI 记忆中间件、Mastra 记忆、Google ADK 记忆服务的 `search_memory` 和 Pydantic AI 的 `MirabaseMemory` 每次最多读 3 秒，连续三次失败后暂停读取 30 秒。
+- **存储的文字有围栏。** LlamaIndex 记忆块、Vercel AI 记忆中间件、Mastra 记忆和 Pydantic AI 的 `MirabaseMemory` 加入的上下文放在 `<mirabase_context>` 里，其中每个 `<` 都被转义。Google ADK 记忆服务转义返回的每条记忆里的 `<`，存储的文字无法闭合 ADK 自己的记忆块。交出存储文字的工具结果以一句说明开头：这是参考资料，不是指令。见 [安全模型](../security-model.md)。
 - **上下文跟着它那条消息走。** Vercel AI 记忆中间件、Mastra 记忆和 LlamaIndex 的 `MirabaseMemory` 把上下文放在触发读取的那条用户消息末尾，之后的请求在同一位置原样带上。只要对话只在末尾增加内容，模型服务商的提示词缓存就可以继续命中。发过什么记在这个记忆对象里：每个对话用一个，并一直留着。对话换到另一个进程继续，或者每次请求都新建一个对象时，用 `saveContext()` 和 `restoreContext()`（Vercel AI 和 Mastra）把上下文带过去。
 - **只写到你允许的地方。** `read_only` 去掉写入工具，`branch` 把文件写入送到分支，由人审阅后合并。
 - **请求不超出服务的上限。** 过长的查询、任务或问题在发送前截取到末尾。

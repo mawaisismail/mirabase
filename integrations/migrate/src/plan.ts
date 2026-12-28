@@ -404,9 +404,11 @@ function withSuffix(path: string, tag: string): string {
 /**
  * Different source files whose names become the same Mirabase path once made safe (`a b.md` and `a-b.md`), or that
  * differ only in case, would overwrite each other. Every one after the first gets a short, stable tag made from its
- * source id, so each is kept.
+ * source id, so each is kept. With `spacePerOwner` only the files of one owner can meet: two owners' files at one path
+ * go to different Spaces, and keep the names they have when each owner is imported alone.
  */
-export function separateFiles(source: Source, items: readonly PlanItem[]): { items: PlanItem[]; renamed: string[] } {
+export function separateFiles(source: Source, items: readonly PlanItem[], options: { spacePerOwner?: boolean | undefined } = {}): { items: PlanItem[]; renamed: string[] } {
+  const placeOf = (item: PlanItem, path: string) => `${options.spacePerOwner === true ? (item.owner ?? "") : ""}\u0000${pathKey(path)}`;
   const taken = new Map<string, PlanItem & { type: "file" }>();
   const renamed: string[] = [];
   const out: PlanItem[] = [];
@@ -415,15 +417,15 @@ export function separateFiles(source: Source, items: readonly PlanItem[]): { ite
       out.push(item);
       continue;
     }
-    const first = taken.get(pathKey(item.path));
+    const first = taken.get(placeOf(item, item.path));
     if (first === undefined || (first.sourceId === item.sourceId && first.text === item.text)) {
-      if (first === undefined) taken.set(pathKey(item.path), item);
+      if (first === undefined) taken.set(placeOf(item, item.path), item);
       out.push(item);
       continue;
     }
     const tag = digestOf(item.sourceId ?? item.text).slice(0, 8);
     let path = withSuffix(item.path, tag);
-    for (let n = 2; taken.has(pathKey(path)); n += 1) path = withSuffix(item.path, `${tag}-${String(n)}`);
+    for (let n = 2; taken.has(placeOf(item, path)); n += 1) path = withSuffix(item.path, `${tag}-${String(n)}`);
     // No 0.11.7 alias: version 0.11.7 wrote this file over the first one, so it is written again under its own name.
     // `markdown` and `generic` folder imports still recognise each other's renamed key so switching between them stays idempotent.
     const { aliases: _aliases, ...rest } = item;
@@ -434,7 +436,7 @@ export function separateFiles(source: Source, items: readonly PlanItem[]): { ite
       key: identityKey(source, "file", path),
       ...(mirrorSource === undefined ? {} : { aliases: [identityKey(mirrorSource, "file", path)] }),
     };
-    taken.set(pathKey(path), moved);
+    taken.set(placeOf(item, path), moved);
     renamed.push(`${item.sourceId ?? item.path} → ${path}`);
     out.push(moved);
   }

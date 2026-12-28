@@ -1,9 +1,11 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { beforeEach, describe, expect, test } from "vitest";
 
-import { pullOpenwebui } from "../src/index.js";
+import { applyPlan, detectAll, detectSource, expandInputs, placementProblem, type Plan, planInputs, provenance, pullOpenwebui, type Target } from "../src/index.js";
+import { folderZip } from "./zip-fixture.js";
 
 const KEY = "sk-test-00000000000000000000000000000000";
 const URL_ = "http://localhost:3000";
@@ -187,5 +189,173 @@ describe("pull openwebui", () => {
     expect(String(error)).toContain("GET /api/v1/memories/: 401. Check the key.");
     expect(String(error)).not.toContain(KEY);
     expect(readdirSync(dir)).toEqual(["pulled"]);
+  });
+});
+
+describe("import of a pulled folder", () => {
+  const NORA = "2026-12-27T14:10:00.000Z";
+  let dir: string;
+  let out: string;
+  const pull = async (answers: Record<string, unknown>, to = out) => {
+    await pullOpenwebui({ key: KEY, out: to, sourceUrl: URL_, fetch: fake(answers).fetch, sleep });
+    return planInputs("openwebui", expandInputs([to]));
+  };
+  const skippedOf = (plan: Plan) => Object.fromEntries(plan.skipped.map(({ reason, count }) => [reason, count]));
+  const filesOf = (plan: Plan) => Object.fromEntries(plan.items.flatMap((item) => (item.type === "file" ? [[item.path, item.text]] : [])));
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "mirabase-import-openwebui-"));
+    out = join(dir, "pulled");
+  });
+
+  test("memories become memories and knowledge files become files, with their owner, ids and dates", async () => {
+    const plan = await pull(current());
+    expect(plan.read).toBe(plan.items.length + plan.skipped.reduce((sum, entry) => sum + entry.count, 0));
+    expect(plan.items.flatMap((item) => (item.type === "memory" ? [[item.sourceId, item.text, item.owner, item.occurredAt]] : []))).toEqual([
+      ["m1", "Nora prefers matt tiles.", ME, NORA],
+      ["m2", "Second memory.", ME, NORA],
+    ]);
+    // As uploaded; as edited in Open WebUI, in its directory; and the text of a PDF.
+    expect(filesOf(plan)).toEqual({
+      "/imports/openwebui/House-notes/tiles.md": "# Tiles\n\nMatt porcelain.\n",
+      "/imports/openwebui/House-notes/old/2025/Tiles.md": "Glossy, not matt.",
+      "/imports/openwebui/House-notes/floor-plan.pdf.txt": "Floor plan in words",
+    });
+    expect(skippedOf(plan)).toEqual({ document_without_text: 1 });
+    const pdf = plan.items.find((item) => item.sourceId === "f3");
+    expect(provenance(pdf as never, plan.source)).toEqual({
+      imported_from: "openwebui",
+      source_id: "f3",
+      source_owner: ME,
+      source_kind: "knowledge_file",
+      source_knowledge_base: "House / notes",
+      source_created_at: NORA,
+      source_updated_at: "2026-12-27T14:10:38.000Z",
+    });
+  });
+
+  test("a table keeps the shape it was uploaded in, and a file belongs to the account that made the knowledge base", async () => {
+    const answers = older() as any;
+    answers["/api/v1/knowledge/?page=1"][0].files[0].user_id = "someone-else";
+    const plan = await pull(answers);
+    expect(filesOf(plan)).toEqual({ "/imports/openwebui/Plans/rooms.csv": "room,size\nkitchen,8\n" });
+    expect(new Set(plan.items.map((item) => item.owner))).toEqual(new Set([ME]));
+  });
+
+  test.each([["PDF", "%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\n"], ["RTF", "{\\rtf1\\ansi Floor plan}"]])("a %s of plain characters only is not taken for text", async (_kind, uploaded) => {
+    const files = filesOf(await pull({ ...current(), "/api/v1/files/f3/content": uploaded }));
+    expect(files["/imports/openwebui/House-notes/floor-plan.pdf.txt"]).toBe("Floor plan in words");
+    expect(Object.keys(files)).toHaveLength(3);
+  });
+
+  test("what Open WebUI changes in every text it stores is not taken for an edit", async () => {
+    const uploaded = "“Matt”，不要亮面。\n";
+    const plan = await pull({ ...current(), "/api/v1/files/f2/content": uploaded, "/api/v1/files/f2/data/content": { content: '"Matt",不要亮面。' } });
+    expect(filesOf(plan)["/imports/openwebui/House-notes/old/2025/Tiles.md"]).toBe(uploaded);
+  });
+
+  test("knowledge bases and files that share a name stay apart, in whatever order they are listed", async () => {
+    const answers = (reversed: boolean) => {
+      const files = [file("f1", "tiles.md"), { ...file("f2", "Tiles.md"), created_at: 1798380601 }];
+      return {
+        ...current(),
+        "/api/v1/knowledge/k1/files?page=1": page(reversed ? files.reverse() : files, 2),
+        "/api/v1/knowledge/search?view_option=created&page=1": page(["k1", "k2"].map((id) => knowledge(id, "House notes", id === "k1" ? 2 : 1)).sort(() => (reversed ? -1 : 1)), 2),
+        "/api/v1/knowledge/?page=1": page([], 2),
+        "/api/v1/knowledge/k2/files?page=1": page([file("f3", "tiles.md")], 1),
+      };
+    };
+    const first = await pull(answers(false));
+    const paths = Object.keys(filesOf(first));
+    expect(paths).toEqual(["/imports/openwebui/House-notes/tiles.md", expect.stringMatching(/^\/imports\/openwebui\/House-notes\/Tiles-[0-9a-f]{8}\.md$/u), expect.stringMatching(/^\/imports\/openwebui\/House-notes-[0-9a-f]{8}\/tiles\.md\.txt$/u)]);
+    expect(filesOf(await pull(answers(true), join(dir, "again")))).toEqual(filesOf(first));
+  });
+
+  test("the folders of two accounts stay two users, also beside a chat export", async () => {
+    const other = JSON.parse(JSON.stringify(older()).replaceAll(ME, "omar").replaceAll("m1", "m9")) as Record<string, unknown>;
+    await pull(current());
+    await pull(other, join(dir, "omar"));
+    const plan = planInputs("openwebui", expandInputs([out, join(dir, "omar")]));
+    expect(new Set(plan.items.map((item) => item.owner))).toEqual(new Set([ME, "omar"]));
+    expect(placementProblem(plan, {})).toMatch(/2 different users/u);
+    expect(placementProblem(plan, { spacePerOwner: true })).toBeUndefined();
+
+    const chats = fileURLToPath(new URL("./fixtures/openwebui-0.14.3.json", import.meta.url));
+    expect(detectAll(expandInputs([out, chats]))).toMatchObject({ detection: { source: "openwebui" } });
+    const together = planInputs("openwebui", expandInputs([out, chats]));
+    expect(new Set(together.items.map((item) => item.type))).toEqual(new Set(["memory", "file", "conversation"]));
+    expect(placementProblem(together, {})).toBeUndefined();
+  });
+
+  test("two accounts with files of one name get the same names and write keys in one run as in separate runs", async () => {
+    // As with two real accounts: the same knowledge base and file names, other ids, and one text that differs.
+    const other = JSON.parse(JSON.stringify({ ...current(), "/api/v1/files/f3/content": "Floor plan in words", "/api/v1/files/f1/content": "# Tiles\n\nOmar's own.\n", "/api/v1/files/f1/data/content": { content: "# Tiles\n\nOmar's own." } }).replaceAll(ME, "omar").replace(/\b([fkm])([1-4])\b/gu, "$1$2-omar")) as Record<string, unknown>;
+    await pull(current());
+    await pull(other, join(dir, "omar"));
+    /** Every file write of the runs, each a list of folders: the Space, the path, the text and the options with the key. */
+    const writes = async (runs: readonly string[][]) => {
+      const written: unknown[][] = [];
+      const at = (space: string): Target => ({
+        memories: { create: async () => ({}) },
+        entries: { ingest: async () => ({}) },
+        conversations: { add: async () => ({}) },
+        files: { write: async (...args) => written.push([space, ...args]) },
+        space: at,
+        spaceFor: async (id) => at(id),
+      });
+      for (const run of runs) await applyPlan(at("default"), planInputs("openwebui", expandInputs(run), { spacePerOwner: true }), { spacePerOwner: true });
+      return written.sort((left, right) => (JSON.stringify(left) < JSON.stringify(right) ? -1 : 1));
+    };
+    const together = await writes([[out, join(dir, "omar")]]);
+    expect(together).toEqual(await writes([[out], [join(dir, "omar")]]));
+    const tiles = together.filter(([, path]) => path === "/imports/openwebui/House-notes/tiles.md");
+    expect(tiles.map(([space, , body]) => [space, body])).toEqual([[ME, "# Tiles\n\nMatt porcelain.\n"], ["omar", "# Tiles\n\nOmar's own.\n"]]);
+    expect(new Set(together.map(([, , , options]) => (options as { idempotencyKey: string }).idempotencyKey)).size).toBe(together.length);
+
+    // In one Space the second file would replace the first, so there it gets a name of its own.
+    const paths = Object.keys(filesOf(planInputs("openwebui", expandInputs([out, join(dir, "omar")]))));
+    expect(new Set(paths).size).toBe(together.length);
+    expect(paths).toContainEqual(expect.stringMatching(/\/House-notes\/tiles-[0-9a-f]{8}\.md$/u));
+  });
+
+  test("is recognised as a folder and as a ZIP archive of it, whatever the user's files are called", async () => {
+    const answers = { ...current(), "/api/v1/knowledge/k1/files?page=1": page([file("f1", "MEMORY.md"), file("f2", "openwebui.json")], 3) };
+    const plan = await pull(answers);
+    const zip = join(dir, "pulled.zip");
+    writeFileSync(zip, folderZip(out));
+    const wrapped = join(dir, "wrapped");
+    mkdirSync(wrapped);
+    for (const input of expandInputs([out, zip])) {
+      expect(detectSource(input)).toEqual({ source: "openwebui", confidence: "sure", what: "Open WebUI memories and knowledge folder" });
+      expect(planInputs("openwebui", [input])).toEqual(plan);
+    }
+    renameSync(out, join(wrapped, "pulled"));
+    const nested = join(dir, "nested.zip");
+    writeFileSync(nested, folderZip(wrapped));
+    expect(detectSource({ path: nested, kind: "zip" })?.source).toBe("openwebui");
+    expect(planInputs("openwebui", [{ path: nested, kind: "zip" }])).toEqual(plan);
+  });
+
+  test("says what the folder no longer holds, and what it holds that Open WebUI did not", async () => {
+    await pull(current());
+    rmSync(join(out, "files/House-notes/tiles.md"));
+    rmSync(join(out, "memories.json"));
+    writeFileSync(join(out, "files/mine.md"), "Mine.");
+    writeFileSync(join(out, ".DS_Store"), "");
+    const plan = planInputs("openwebui", expandInputs([out]));
+    expect(skippedOf(plan)).toEqual({ document_without_text: 1, file_not_in_folder: 1, file_not_listed: 1 });
+    expect(plan.items.map((item) => item.type)).toEqual(["file", "file"]);
+  });
+
+  test("refuses another folder, the list on its own and a format it does not know", async () => {
+    mkdirSync(join(dir, "notes"));
+    writeFileSync(join(dir, "notes/a.md"), "A");
+    const load = (path: string) => () => planInputs("openwebui", expandInputs([path]));
+    expect(load(join(dir, "notes"))).toThrow(/is not a folder that `pull openwebui` saved/u);
+    await pull(current());
+    const list = join(out, "openwebui.json");
+    expect(detectSource({ path: list, kind: "file" })?.source).toBe("openwebui");
+    expect(load(list)).toThrow(/pass the folder it is in/u);
+    writeFileSync(list, JSON.stringify({ ...json(list), format_version: 2 }));
+    expect(load(out)).toThrow(/newer version/u);
   });
 });

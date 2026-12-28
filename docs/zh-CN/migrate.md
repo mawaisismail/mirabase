@@ -19,7 +19,7 @@ npx @mirabase/migrate <your export> --apply    # 导入到 MIRABASE_API_KEY 所�
 
 ## 从 Mem0、Zep、Letta、Hindsight 等系统导出数据
 
-导入读取的是你手上已有的文件，从不连接原服务，也不需要原服务的任何凭据。`pull mem0` 是一个独立的只读命令，它使用你自己放在 `MEM0_API_KEY` 里的 Mem0 密钥，先把完整列表保存到文件。`pull openwebui` 同样只读：它使用 `OPENWEBUI_API_KEY` 里的密钥，把你的 Open WebUI 账户的记忆和你自己创建的知识库文件保存到一个新文件夹（`mirabase-migrate` 目前还不能导入这个文件夹）。
+导入读取的是你手上已有的文件，从不连接原服务，也不需要原服务的任何凭据。`pull mem0` 是一个独立的只读命令，它使用你自己放在 `MEM0_API_KEY` 里的 Mem0 密钥，先把完整列表保存到文件。`pull openwebui` 同样只读：它使用 `OPENWEBUI_API_KEY` 里的密钥，把你的 Open WebUI 账户的记忆和你自己创建的知识库文件保存到一个新文件夹；再把这个文件夹传给 `mirabase-migrate`，记忆会存为记忆，知识库文件会存到 `/imports/openwebui/<知识库>/` 下（PDF、Word 文档存为提取出的文本，文件名后加 `.txt`）。
 
 | 来源 | 如何导出数据 | Mirabase 保留的内容 |
 | --- | --- | --- |
@@ -61,9 +61,9 @@ ChatGPT 和 Claude 的导出按其结构读取：读取器不认识的记录形�
 | `source_owner` | 它在来源中归属的用户、Agent、bank 或 group |
 | `source_agent`、`source_app`、`source_session` | 它所属的 Agent、应用，以及会话或运行 |
 | `source_categories` | 它的分类或标签（最多 16 个） |
-| `source_kind` | 它在来源中的类型：事实的关系、`synthesized`、`inferred`、记忆类型 |
+| `source_kind` | 它在来源中的类型：事实的关系、`synthesized`、`inferred`、记忆类型、`knowledge_file` |
 | `source_created_at`、`source_updated_at` | 它在来源中的创建和更新时间 |
-| `mem0_<key>`、`source_subject`、`source_object`、`source_url`，… | 读取器认识的其他字段 |
+| `mem0_<key>`、`source_subject`、`source_object`、`source_url`、`source_knowledge_base`，… | 读取器认识的其他字段 |
 
 超过 256 字节的值会被排除，每一项最多带 32 个值。`user_id` 之类的身份字段从不发送。列出某一次导入带进来的内容：
 
