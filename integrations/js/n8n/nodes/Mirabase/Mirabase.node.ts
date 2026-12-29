@@ -40,6 +40,18 @@ const MAX_MESSAGES = 1000;
 /** A memory's text is 1 to this many characters. */
 const MAX_MEMORY_CHARS = 2000;
 
+/** The operations that write: Read Only refuses them. */
+export const WRITE_OPERATIONS: Readonly<Record<string, readonly string[]>> = {
+  conversation: ["store"],
+  file: ["write", "delete"],
+  memory: ["create", "forget"],
+  space: ["create"],
+};
+
+/** What the AI Agent node tells its model about the Mirabase Tool when its description is set by hand. */
+export const TOOL_DESCRIPTION =
+  "Reads and writes the team's shared Mirabase Space: files, conversations, memories, and search and cited answers over them. Use it to look up what the team decided or wrote before you answer, and cite what it returns.";
+
 export class Mirabase implements INodeType {
   description: INodeTypeDescription = {
     displayName: "Mirabase",
@@ -53,6 +65,7 @@ export class Mirabase implements INodeType {
     inputs: [NodeConnectionTypes.Main],
     outputs: [NodeConnectionTypes.Main],
     credentials: [{ name: CREDENTIAL, required: true }],
+    usableAsTool: { replacements: { description: TOOL_DESCRIPTION } },
     properties: [
       {
         displayName: "Resource",
@@ -78,6 +91,14 @@ export class Mirabase implements INodeType {
       ...retrievalFields,
       ...spaceOperations,
       ...spaceFields,
+      {
+        displayName: "Read Only",
+        name: "readOnly",
+        type: "boolean",
+        default: false,
+        description:
+          "Whether to refuse every operation that writes: File Write and Delete, Conversation Store, Memory Create and Forget, and Space Create. Turn it on for a tool that an AI Agent should only read with. A key without write access enforces the same in Mirabase.",
+      },
     ],
   };
 
@@ -105,6 +126,11 @@ export class Mirabase implements INodeType {
         const operation = this.getNodeParameter("operation", i) as string;
         const run = RESOURCES[resource];
         if (run === undefined) throw new NodeOperationError(this.getNode(), `Unknown resource "${resource}".`, { itemIndex: i });
+        if (WRITE_OPERATIONS[resource]?.includes(operation) === true && this.getNodeParameter("readOnly", i, false) === true) {
+          throw new NodeOperationError(this.getNode(), `Read Only is on, so this node does not ${operation} a ${resource}. Turn off Read Only to let it write.`, {
+            itemIndex: i,
+          });
+        }
         const results = await run(this, i, operation, call);
         for (const result of results) out.push({ ...result, pairedItem: { item: i } });
       } catch (error) {

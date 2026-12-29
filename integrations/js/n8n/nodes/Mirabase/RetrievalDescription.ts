@@ -21,7 +21,7 @@ export const retrievalOperations: INodeProperties[] = [
       {
         name: "Context Pack",
         value: "context",
-        action: "Build a context pack",
+        action: "Get cited context for a task",
         description: "Compile cited context for a task, within a token budget, to put in a model's prompt",
       },
       {

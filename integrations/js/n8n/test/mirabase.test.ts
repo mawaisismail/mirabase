@@ -1,8 +1,8 @@
-import { NodeApiError } from "n8n-workflow";
+import { type INodeProperties, makeDescription, NodeApiError } from "n8n-workflow";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
 import { MirabaseApi } from "../credentials/MirabaseApi.credentials";
-import { Mirabase } from "../nodes/Mirabase/Mirabase.node";
+import { Mirabase, TOOL_DESCRIPTION, WRITE_OPERATIONS } from "../nodes/Mirabase/Mirabase.node";
 import { REQUEST_LIMITS } from "../nodes/Mirabase/shared/limits";
 import { API_KEY, apiError, binaryItem, FakeDeveloperServer, pickedSpace, run, searchSpaces } from "./harness";
 
@@ -613,5 +613,66 @@ describe("space", () => {
     expect(server.to("GET", "/v2/spaces")[0]?.query.get("external_id")).toBe("acme");
     expect(found.items).toEqual([{ json: space, pairedItem: { item: 0 } }]);
     expect(missing.items).toEqual([]);
+  });
+});
+
+describe("tool use", () => {
+  const description = new Mirabase().description;
+  /** Every resource's operations, read from the node's own option lists. */
+  const operations = description.properties
+    .filter((p: INodeProperties) => p.name === "operation")
+    .flatMap((p) => {
+      const options = p.options as { value: string; action?: string }[];
+      return (p.displayOptions?.show?.resource as string[]).flatMap((resource) => options.map((o) => ({ resource, operation: o.value, action: o.action })));
+    });
+
+  test("the node can be an AI Agent tool, and a hand-set tool description starts from one written for a model", () => {
+    expect(description.usableAsTool).toEqual({ replacements: { description: TOOL_DESCRIPTION } });
+    expect(TOOL_DESCRIPTION).toMatch(/cite/);
+  });
+
+  test("the automatic tool description names what each operation does, in Mirabase", () => {
+    expect(operations.length).toBe(14);
+    for (const { resource, operation, action } of operations) {
+      expect(action, `${resource}/${operation} has no action`).toBeTruthy();
+      expect(makeDescription({ resource, operation }, description)).toBe(`${action} in Mirabase`);
+    }
+    expect(makeDescription({ resource: "retrieval", operation: "context" }, description)).toBe("Get cited context for a task in Mirabase");
+  });
+
+  test("Read Only is off by default, and every operation is either a read or a write", () => {
+    expect(description.properties.find((p) => p.name === "readOnly")).toMatchObject({ type: "boolean", default: false });
+    const reads = operations.filter(({ resource, operation }) => WRITE_OPERATIONS[resource]?.includes(operation) !== true);
+    expect(reads.map(({ resource, operation }) => `${resource}/${operation}`).sort()).toEqual(
+      ["file/list", "file/read", "memory/list", "retrieval/answer", "retrieval/context", "retrieval/search", "space/findByExternalId", "space/list"].sort(),
+    );
+    const writes = Object.entries(WRITE_OPERATIONS).flatMap(([resource, ops]) => ops.map((operation) => `${resource}/${operation}`));
+    expect(writes.sort()).toEqual(["conversation/store", "file/delete", "file/write", "memory/create", "memory/forget", "space/create"]);
+  });
+
+  test.each([
+    [{ resource: "file", operation: "write", path: "/notes/a.md", inputType: "text", text: "Ship on Friday." }, "does not write a file"],
+    [{ resource: "file", operation: "delete", path: "/notes/a.md" }, "does not delete a file"],
+    [{ resource: "conversation", operation: "store", sessionId: "s1", messagesJson: "[]" }, "does not store a conversation"],
+    [{ resource: "memory", operation: "create", text: "Ship on Friday." }, "does not create a memory"],
+    [{ resource: "memory", operation: "forget", memoryId: "mem_1" }, "does not forget a memory"],
+    [{ resource: "space", operation: "create", name: "Design" }, "does not create a space"],
+  ])("Read Only refuses %o before anything is sent", async (parameters, words) => {
+    const outcome = run(server.url, { ...parameters, readOnly: true });
+    await expect(outcome).rejects.toThrow(words);
+    await expect(outcome).rejects.toThrow("Turn off Read Only to let it write.");
+    expect(server.requests).toHaveLength(0);
+  });
+
+  test("with Continue On Fail, a refused write comes back as an error item, which an AI Agent's model reads", async () => {
+    const { items, sent } = await run(server.url, { resource: "memory", operation: "create", text: "x", readOnly: true }, [{ json: {} }], { continueOnFail: true });
+    expect(sent).toHaveLength(0);
+    expect(items).toEqual([{ json: { error: expect.stringContaining("Read Only is on") }, pairedItem: { item: 0 } }]);
+  });
+
+  test("Read Only lets the reads through", async () => {
+    server.route("POST", "/v2/retrieval/search", { json: { data: [hit(1, "Ship on Friday.")] } });
+    const { items } = await run(server.url, { resource: "retrieval", operation: "search", query: "When do we ship?", readOnly: true });
+    expect(items[0]?.json).toMatchObject({ entry_id: "ent_1", text: "Ship on Friday." });
   });
 });

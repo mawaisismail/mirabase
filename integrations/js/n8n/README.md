@@ -7,8 +7,8 @@ Status: in development (`0.12.0`). The package is `private` until #226 is comple
 ([`scripts/publish/build-integrations.sh`](../../../scripts/publish/build-integrations.sh) skips private packages).
 Tested with `n8n-workflow` 2.50.14. Apache-2.0.
 
-It has the credential and the File, Conversation, Memory, Retrieval and Space resources. Use as an AI Agent tool and
-the `Mirabase Trigger` node come next ([#226](https://github.com/mirabase/mirabase/issues/226)).
+It has the credential, the File, Conversation, Memory, Retrieval and Space resources, and works as a tool for n8n's AI
+Agent node. The `Mirabase Trigger` node comes next ([#226](https://github.com/mirabase/mirabase/issues/226)).
 
 ## Credentials
 
@@ -44,6 +44,29 @@ is cut to its end, as in the other integrations ([`_shared/limits.ts`](../_share
 
 With **Continue On Fail**, an item that fails becomes an output item with `error`, and the next items still run.
 
+**Read Only** refuses every operation that writes (File Write and Delete, Conversation Store, Memory Create and
+Forget, Space Create) before anything is sent. A key without write access enforces the same in Mirabase itself.
+
+## Use it as an AI Agent tool
+
+The node is usable as a tool (`usableAsTool`), so n8n also offers **Mirabase Tool** under the AI Agent node's tools.
+n8n 2.x needs no setting for a community node to be a tool. Each Mirabase Tool runs one operation, so add one for each
+thing the agent may do, for example Retrieval > Search and Retrieval > Answer.
+
+- **Let the model fill the fields.** Click the AI button beside a field such as Query, Question, Task or Path, or
+  write `{{ $fromAI('query', 'What to look for, in plain words', 'string') }}`. Give each a description: the model
+  reads it, and n8n sends nothing else about the field.
+- **Tool Description.** Set Automatically names the operation, such as "Search files and knowledge in Mirabase". Set
+  Manually starts from a description written for a model; say there which Space the tool reads and what is in it.
+- **An agent that only reads.** Turn on **Read Only** and give the workflow a key that can only read
+  (`knowledge:read`). Set the tool's **On Error** to **Continue**, so a refused or failed call reaches the model as an
+  `error` it can read and explain, not as an empty result.
+- Search, Context Pack and Answer return citations. Ask the agent, in its system message, to cite what the tool
+  returns.
+
+Checked against a local n8n 2.50.21 (`n8n execute`), with the package installed as a community node, an AI Agent
+(version 2.2) and stand-ins for the model and the API: the agent called Retrieval > Search with the query it wrote and
+got the hit back, and a Read Only Memory > Create sent nothing and returned the refusal to the model.
 ## How it is built
 
 n8n loads a node as CommonJS from `dist/`, and this workspace is ESM. The package has no `"type": "module"`, so
@@ -62,4 +85,10 @@ pnpm --filter @mirabase/n8n-nodes-mirabase build
 pnpm --filter @mirabase/n8n-nodes-mirabase test
 ```
 
-To try it in a local n8n, link the built package into n8n's custom folder (`~/.n8n/custom`) and restart n8n.
+To try it in a local n8n, install the packed package as a community node and restart n8n:
+
+```sh
+pnpm --filter @mirabase/n8n-nodes-mirabase build
+(cd js/n8n && pnpm pack --pack-destination /tmp)
+mkdir -p ~/.n8n/nodes && cd ~/.n8n/nodes && npm install /tmp/mirabase-n8n-nodes-mirabase-*.tgz
+```

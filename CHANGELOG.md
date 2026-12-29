@@ -39,6 +39,8 @@ Template for each release. Keep the headings in this order and leave out the emp
   at most 3 seconds and goes on without it when Mirabase is slow or refuses the key. Saving sessions comes next.
 - CLI: `mirabase pull --dry-run` lists the files that would be downloaded and prints the summary (or one JSON object
   with `--json`) without downloading content, creating directories, changing files or writing `.mirabase-pull.json`.
+- `@mirabase/n8n-nodes-mirabase` can be a tool for n8n's AI Agent node (`usableAsTool`), with a tool description
+  written for a model and a Read Only switch that refuses the operations that write before anything is sent (#226).
 - `@mirabase/n8n-nodes-mirabase`: the Conversation (store a batch of turns), Memory (create, list, forget) and Space
   (list, create, find by external ID) resources, and a Space picker that loads the key's Spaces from `/v2/spaces` and,
   with a filter, reads on to later pages (#226).
