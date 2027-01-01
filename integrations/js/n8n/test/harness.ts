@@ -12,12 +12,14 @@ import {
   type INode,
   type INodeExecutionData,
   type INodeListSearchResult,
+  type IPollFunctions,
   type JsonObject,
   NodeApiError,
 } from "n8n-workflow";
 
 import { MirabaseApi } from "../credentials/MirabaseApi.credentials";
 import { Mirabase } from "../nodes/Mirabase/Mirabase.node";
+import { MirabaseTrigger } from "../nodes/MirabaseTrigger/MirabaseTrigger.node";
 
 export { apiError, FakeDeveloperServer, type RecordedRequest } from "../../../../sdk/test-support/fake-developer-server";
 
@@ -185,3 +187,52 @@ export const binaryItem = (content: string, mimeType: string, fileName: string):
   json: {},
   binary: { data: { data: Buffer.from(content).toString("base64"), mimeType, fileName } },
 });
+
+export interface Poll {
+  /** What the poll emitted: `null` when it started no execution. */
+  readonly emitted: INodeExecutionData[][] | null;
+  readonly sent: IHttpRequestOptions[];
+}
+
+/**
+ * Runs one poll of the trigger as n8n's poll loop does: `staticData` is the node's static data, kept between polls by
+ * passing the same object again. `mode` is `trigger` for an active workflow and `manual` for Fetch Test Event.
+ */
+export async function poll(
+  baseUrl: string,
+  parameters: IDataObject,
+  staticData: IDataObject,
+  options: { mode?: "trigger" | "manual"; budgetMs?: number } = {},
+): Promise<Poll> {
+  const credentials: IDataObject = { apiKey: API_KEY, baseUrl };
+  const sent: IHttpRequestOptions[] = [];
+  const fns = {
+    getNode: () => ({ ...NODE, name: "Mirabase Trigger", type: "@mirabase/n8n-nodes-mirabase.mirabaseTrigger" }),
+    getCredentials: async () => credentials,
+    getMode: () => options.mode ?? "trigger",
+    getPollBudgetMs: () => options.budgetMs ?? 300_000,
+    getWorkflowStaticData: (type: string) => {
+      if (type !== "node") throw new Error(`Unexpected static data ${type}`);
+      return staticData;
+    },
+    getNodeParameter: (name: string, fallback?: unknown, opts?: { extractValue?: boolean }) => {
+      const value = parameterOf(parameters, name, fallback);
+      if (value === undefined) throw new Error(`No parameter "${name}" and no default`);
+      if (opts?.extractValue && typeof value === "object" && value !== null && "__rl" in value) return (value as unknown as { value: unknown }).value;
+      return value;
+    },
+    helpers: {
+      httpRequestWithAuthentication: async (credential: string, request: IHttpRequestOptions) => {
+        if (credential !== "mirabaseApi") throw new Error(`Unexpected credential ${credential}`);
+        sent.push(request);
+        try {
+          return await send(request, credentials);
+        } catch (error) {
+          throw new NodeApiError(NODE, error as JsonObject);
+        }
+      },
+    },
+  } as unknown as IPollFunctions;
+  const emitted = await new MirabaseTrigger().poll.call(fns);
+  return { emitted, sent };
+}

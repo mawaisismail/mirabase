@@ -34,7 +34,8 @@
       "dist/credentials/MirabaseApi.credentials.js"
     ],
     "nodes": [
-      "dist/nodes/Mirabase/Mirabase.node.js"
+      "dist/nodes/Mirabase/Mirabase.node.js",
+      "dist/nodes/MirabaseTrigger/MirabaseTrigger.node.js"
     ]
   },
   "peerDependencies": {

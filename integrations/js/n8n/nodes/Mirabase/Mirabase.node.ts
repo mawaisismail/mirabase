@@ -433,7 +433,7 @@ const RESOURCES: Record<string, Run> = {
  * page has a match or the pages end, at most `SEARCH_MAX_PAGES` pages; the cursor of what is left goes back to the
  * editor.
  */
-async function searchSpaces(this: ILoadOptionsFunctions, filter?: string, paginationToken?: string): Promise<INodeListSearchResult> {
+export async function searchSpaces(this: ILoadOptionsFunctions, filter?: string, paginationToken?: string): Promise<INodeListSearchResult> {
   const credentials = await this.getCredentials(CREDENTIAL);
   const baseURL = String(credentials.baseUrl ?? "").replace(/\/+$/, "");
   const needle = filter?.trim().toLowerCase() ?? "";
@@ -472,7 +472,7 @@ function parseJson(response: unknown): IDataObject {
  * The API's own error (`{ "error": { "code", "message", ... } }`) as the node's error, so the editor shows Mirabase's
  * message and code, not only the HTTP status.
  */
-function apiError(fns: { getNode(): INode }, error: unknown, itemIndex: number): NodeApiError {
+export function apiError(fns: { getNode(): INode }, error: unknown, itemIndex: number): NodeApiError {
   // n8n's httpRequestWithAuthentication wraps the HTTP error in a NodeApiError with no `response`; the error with
   // Mirabase's body is its cause.
   if (error instanceof NodeApiError && error.cause !== undefined) error = error.cause;

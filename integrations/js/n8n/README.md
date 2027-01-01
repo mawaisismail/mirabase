@@ -7,8 +7,9 @@ Status: in development (`0.12.0`). The package is `private` until #226 is comple
 ([`scripts/publish/build-integrations.sh`](../../../scripts/publish/build-integrations.sh) skips private packages).
 Tested with `n8n-workflow` 2.50.14. Apache-2.0.
 
-It has the credential and the File, Conversation, Memory, Retrieval and Space resources. Use as an AI Agent tool and
-the `Mirabase Trigger` node come next ([#226](https://github.com/mirabase/mirabase/issues/226)).
+It has the credential, the File, Conversation, Memory, Retrieval and Space resources, and the `Mirabase Trigger` node
+in polling mode. Use as an AI Agent tool and the trigger's webhook mode come next
+([#226](https://github.com/mirabase/mirabase/issues/226)).
 
 ## Credentials
 
@@ -43,6 +44,32 @@ several Space IDs, separated by commas. A query, task or question longer than th
 is cut to its end, as in the other integrations ([`_shared/limits.ts`](../_shared/limits.ts)).
 
 With **Continue On Fail**, an item that fails becomes an output item with `error`, and the next items still run.
+
+## Mirabase Trigger
+
+Starts a workflow when a file in a Space changes: one execution per check, one item per change. Each item is the change
+as the feed gives it (`op`, `path`, `entry_id`, `version_id`, `seq`, `created_at`), with who made it
+(`actor_principal_id`, `actor_display_name`, and `written_by` when the change came through a key or connection) and
+`space_id`.
+
+It checks `GET /v2/spaces/{space_id}/changes` at the times set under **Poll Times**, from a cursor it keeps in the
+workflow, so it works with any n8n, including one on a laptop. The first check after activation only notes where the
+feed stands; changes from then on start the workflow. One check reads up to 10 pages of 100 changes and leaves the rest
+for the next.
+
+- **Space**: from the list, or by ID. Changing it starts the feed again from now.
+- **Events**: create, update, move, delete and restore, all on by default.
+- **Ignore This Key's Own Changes** (on by default) sends `exclude_actor=me`, so a workflow that writes to the Space
+  with the same key does not start itself again. Give each workflow a key of its own.
+- **Path**: only changes to that file or under that folder. A file moved out of what the key can read has no path and
+  is left out.
+
+The feed keeps 90 days. When the saved cursor is older, the API answers 410 `cursor_expired`: the trigger emits one
+item with `op: "cursor_expired"` and a message, and goes on from now. Branch on `op` to catch up from the file list
+(File > List). Any other error fails that check, and the next check tries again from the same cursor.
+
+**Fetch Test Event** reads the changes since the last check. With none, it says so: change a file in the Space and fetch
+again. The key needs `knowledge:read` on the Space.
 
 ## How it is built
 
